@@ -33,10 +33,14 @@
 #include "resource.h"
 #include "astyle_main.h"
 #include <sstream>
+#include <tchar.h>
 #include "NppAStyleOption.h"
 
 #pragma comment(lib,"shlwapi.lib")
 #pragma comment(lib,"AStyleLib.lib")
+
+// Plugin name (declared extern in PluginDefinition.h, defined once here)
+const wchar_t* NPP_PLUGIN_NAME = L"NppAStyle";
 
 // The plugin data that Notepad++ needs
 FuncItem funcItem[nbFunc];
@@ -134,7 +138,6 @@ void commandMenuInit()
 	readmeDlg.init( ( HINSTANCE )hModule, nppData );
 	astyleOptionDlg.init( ( HINSTANCE )hModule, nppData, & astyleOptionSet );
 }
-
 
 // Here you can do the clean up (especially for the shortcut)
 void commandMenuCleanUp()

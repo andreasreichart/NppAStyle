@@ -50,7 +50,7 @@ extern "C" __declspec( dllexport ) void setInfo( NppData notpadPlusData )
 	commandMenuInit();
 }
 
-extern "C" __declspec( dllexport ) const TCHAR *getName()
+extern "C" __declspec(dllexport) const wchar_t* getName()
 {
 	return NPP_PLUGIN_NAME;
 }

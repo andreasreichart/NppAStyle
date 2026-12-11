@@ -10,6 +10,7 @@
 #include "PluginDefinition.h"
 #include "menuCmdID.h"
 #include <stdio.h>
+#include <tchar.h>
 #include <CommCtrl.h>
 #include <string>
 #include "NppAStyleOption.h"
