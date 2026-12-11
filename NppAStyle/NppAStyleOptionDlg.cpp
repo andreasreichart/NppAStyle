@@ -142,6 +142,27 @@ void NppAStyleOptionDlg::initDlgComboList()
 		}
 		::SendMessage( hWndComboBox, ( UINT ) CB_ADDSTRING, 0, ( LPARAM ) strLabel );
 	}
+
+	const wchar_t *listMaxCodeLengthMode[] = { TEXT( "Code only" ), TEXT( "Total (with side comments)" ), TEXT( "Ignore side comments" ), 0 };
+	hWndComboBox = GetDlgItem( IDC_CBB_MaxCodeLengthMode );
+	for( int i = 0; i < 3 ; ++i )
+	{
+		::SendMessage( hWndComboBox, ( UINT ) CB_ADDSTRING, 0, ( LPARAM ) listMaxCodeLengthMode[i] );
+	}
+
+	hWndComboBox = GetDlgItem( IDC_CBB_SqueezeEmptyLines );
+	for( int i = 0; i <= 5 ; ++i )
+	{
+		if( i == 0 )
+		{
+			_tcscpy( strLabel, TEXT( "Do not change" ) );
+		}
+		else
+		{
+			_itot( i, strLabel, 10 );
+		}
+		::SendMessage( hWndComboBox, ( UINT ) CB_ADDSTRING, 0, ( LPARAM ) strLabel );
+	}
 }
 
 HWND getNppCurrentScintilla();
@@ -473,8 +494,10 @@ void NppAStyleOptionDlg::initDlgOptionControl()
 	//SendDlgItemMessage( IDC_CHK_ConvertTabs, BM_SETCHECK, m_astyleOption->shouldConvertTabs, 0 )
 	SendDlgItemMessage( IDC_CHK_CloseTemplates, BM_SETCHECK, m_astyleOption->shouldCloseTemplates, 0 );
 	SendDlgItemMessage( IDC_CHK_StripCommentPrefix, BM_SETCHECK, m_astyleOption->shouldStripCommentPrefix, 0 );
-	//size_t maxCodeLength;
+	//int maxCodeLength; // handled via IDC_CBB_MaxCodeLength below
 	SendDlgItemMessage( IDC_CHK_BreakLineAfterLogical, BM_SETCHECK, m_astyleOption->shouldBreakLineAfterLogical, 0 );
+	SendDlgItemMessage( IDC_CHK_SqueezeWhitespace, BM_SETCHECK, m_astyleOption->shouldSqueezeWhitespace, 0 );
+	SendDlgItemMessage( IDC_CHK_EOFNewline, BM_SETCHECK, m_astyleOption->shouldEOFNewline, 0 );
 	// Objective-C Options
 	SendDlgItemMessage( IDC_CHK_ObjC_AlignMethodColon, BM_SETCHECK, m_astyleOption->shouldAlignMethodColon, 0 );
 	SendDlgItemMessage( IDC_CHK_ObjC_PadMethodPrefix, BM_SETCHECK, m_astyleOption->shouldPadMethodPrefix, 0 );
@@ -493,6 +516,9 @@ void NppAStyleOptionDlg::initDlgOptionControl()
 	index = ( m_astyleOption->maxCodeLength < 50 || m_astyleOption->maxCodeLength > 200 ) ? (int)40 : (int)m_astyleOption->maxCodeLength;
 	index = ( index - 40 ) / 10;
 	SendDlgItemMessage( IDC_CBB_MaxCodeLength, CB_SETCURSEL, ( WPARAM ) index, 0 );
+	SendDlgItemMessage( IDC_CBB_MaxCodeLengthMode, CB_SETCURSEL, ( WPARAM ) m_astyleOption->maxCodeLengthMode, 0 );
+	index = ( m_astyleOption->squeezeEmptyLines < 1 || m_astyleOption->squeezeEmptyLines > 5 ) ? 0 : m_astyleOption->squeezeEmptyLines;
+	SendDlgItemMessage( IDC_CBB_SqueezeEmptyLines, CB_SETCURSEL, ( WPARAM ) index, 0 );
 }
 
 void NppAStyleOptionDlg::showDlgControlRange( const UINT idStart, const UINT idEnd, const bool isShow, const bool isEnable )
@@ -532,8 +558,9 @@ void NppAStyleOptionDlg::showDlgOptionControl()
 
 	// Formatting Options
 	isShow = ( indexFormattingOptions == m_indexOptionSet );
-	showDlgControlRange( IDC_GRP_Formatting, IDC_CHK_BreakLineAfterLogical, isShow, isEnable );
+	showDlgControlRange( IDC_GRP_Formatting, IDC_CHK_EOFNewline, isShow, isEnable );
 	showDlgControlRange( IDC_LBL_MaxCodeLength, IDC_CBB_MaxCodeLength, isShow, isEnable );
+	showDlgControlRange( IDC_LBL_SqueezeEmptyLines, IDC_CBB_MaxCodeLengthMode, isShow, isEnable );
 
 	// Objective-C Options
 	isShow = ( indexObjectiveCOptions == m_indexOptionSet );
@@ -873,10 +900,24 @@ INT_PTR CALLBACK NppAStyleOptionDlg::DlgOptionProc( UINT Message, WPARAM wParam,
 						}
 						break;
 
-					//size_t maxCodeLength;
+					//int maxCodeLength; // handled via IDC_CBB_MaxCodeLength below
 					case IDC_CHK_BreakLineAfterLogical:
 						{
 							m_astyleOption->shouldBreakLineAfterLogical = BST_CHECKED == SendDlgItemMessage( IDC_CHK_BreakLineAfterLogical, BM_GETCHECK, 0, 0 );
+							isUpdatePreview = true;
+						}
+						break;
+
+					case IDC_CHK_SqueezeWhitespace:
+						{
+							m_astyleOption->shouldSqueezeWhitespace = BST_CHECKED == SendDlgItemMessage( IDC_CHK_SqueezeWhitespace, BM_GETCHECK, 0, 0 );
+							isUpdatePreview = true;
+						}
+						break;
+
+					case IDC_CHK_EOFNewline:
+						{
+							m_astyleOption->shouldEOFNewline = BST_CHECKED == SendDlgItemMessage( IDC_CHK_EOFNewline, BM_GETCHECK, 0, 0 );
 							isUpdatePreview = true;
 						}
 						break;
@@ -992,9 +1033,22 @@ INT_PTR CALLBACK NppAStyleOptionDlg::DlgOptionProc( UINT Message, WPARAM wParam,
 							m_astyleOption->maxContinuationIndent = 10 * ItemIndex + 40 ;
 							isUpdatePreview = true;
 						}
+							break;
 						case IDC_CBB_MaxCodeLength:
 						{
-							m_astyleOption->maxCodeLength = ( ItemIndex == 0 || ItemIndex == -1 ) ? std::string::npos : (size_t)( 10 * ItemIndex + 40 ) ;
+							m_astyleOption->maxCodeLength = ( ItemIndex == 0 || ItemIndex == -1 ) ? 0 : 10 * ItemIndex + 40 ;
+							isUpdatePreview = true;
+						}
+							break;
+						case IDC_CBB_MaxCodeLengthMode:
+						{
+							m_astyleOption->maxCodeLengthMode = ( ItemIndex < 0 ) ? 0 : ItemIndex;
+							isUpdatePreview = true;
+						}
+							break;
+						case IDC_CBB_SqueezeEmptyLines:
+						{
+							m_astyleOption->squeezeEmptyLines = ( ItemIndex < 1 ) ? 0 : ItemIndex;
 							isUpdatePreview = true;
 						}
 							break;

@@ -65,19 +65,19 @@ END
 // Dialog
 //
 
-IDD_NPPASTYLE_OPTION_DLG DIALOGEX 0, 0, 440, 310
+IDD_NPPASTYLE_OPTION_DLG DIALOGEX 0, 0, 440, 360
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "NppAStyle Options"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "Preview",IDC_GRP_PREVIEW,7,7,298,240
-    CONTROL         "",IDC_TXT_PREVIEW,"Scintilla",WS_BORDER,13,19,286,222
-    GROUPBOX        "Tab Settings",IDC_GRP_TAB_SETTING,7,250,298,30
+    GROUPBOX        "Preview",IDC_GRP_PREVIEW,7,7,298,287
+    CONTROL         "",IDC_TXT_PREVIEW,"Scintilla",WS_BORDER,13,19,286,269
+    GROUPBOX        "Tab Settings",IDC_GRP_TAB_SETTING,7,298,298,30
     CONTROL         "Same As Npp Current View",IDC_CHK_SameAsNppCurView,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,265,100,10
-    CONTROL         "Replace Tab with Spaces",IDC_CHK_UseSpace,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,125,265,95,10
-    LTEXT           "Tab Size:",IDC_LBL_TAB_SIZE,230,265,35,8
-    COMBOBOX        IDC_CBB_TABSIZE,265,263,25,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,313,100,10
+    CONTROL         "Replace Tab with Spaces",IDC_CHK_UseSpace,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,125,313,95,10
+    LTEXT           "Tab Size:",IDC_LBL_TAB_SIZE,230,313,35,8
+    COMBOBOX        IDC_CBB_TABSIZE,265,311,25,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "AStyle Brace Style :",IDC_LBL_BRACKET_STYLE,318,7,100,8
     COMBOBOX        IDC_CBB_BRACKET_STYLE,318,19,100,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "AStyle Option Set :",IDC_LBL_ASTYLE_OPTION_SET,318,35,100,8
@@ -131,7 +131,7 @@ BEGIN
     COMBOBOX        IDC_CBB_PtrAlign,320,206,50,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "Align reference :",IDC_LBL_RefAlign,320,221,70,10
     COMBOBOX        IDC_CBB_RefAlign,320,233,70,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    GROUPBOX        "Formatting Options",IDC_GRP_Formatting,313,62,120,198
+    GROUPBOX        "Formatting Options",IDC_GRP_Formatting,313,62,120,270
     CONTROL         "Break blocks",IDC_CHK_BreakBlocks,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,320,74,100,10
     CONTROL         "Break closing header blocks",IDC_CHK_BreakClosingHeaderBlocks,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,320,86,110,10
@@ -150,8 +150,14 @@ BEGIN
     CONTROL         "Strip comment prefix",IDC_CHK_StripCommentPrefix,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,320,206,100,10
     CONTROL         "Break line after logical",IDC_CHK_BreakLineAfterLogical,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,320,218,110,10
-    LTEXT           "Maximum Code Line Width :",IDC_LBL_MaxCodeLength,320,230,110,10
-    COMBOBOX        IDC_CBB_MaxCodeLength,320,242,70,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "Squeeze whitespace",IDC_CHK_SqueezeWhitespace,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,320,230,100,10
+    CONTROL         "Newline at end of file",IDC_CHK_EOFNewline,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,320,242,110,10
+    LTEXT           "Maximum Code Line Width :",IDC_LBL_MaxCodeLength,320,254,110,10
+    COMBOBOX        IDC_CBB_MaxCodeLength,320,266,70,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Max Code Length Mode :",IDC_LBL_MaxCodeLengthMode,320,278,100,10
+    COMBOBOX        IDC_CBB_MaxCodeLengthMode,320,290,105,48,CBS_DROPDOWNLIST | WS_TABSTOP
+    LTEXT           "Maximum Empty Lines :",IDC_LBL_SqueezeEmptyLines,320,302,100,10
+    COMBOBOX        IDC_CBB_SqueezeEmptyLines,320,314,70,72,CBS_DROPDOWNLIST | WS_TABSTOP
     GROUPBOX        "Objective-C Options",IDC_GRP_Objective_C,313,62,120,130
     CONTROL         "Align method colons",IDC_CHK_ObjC_AlignMethodColon,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,320,146,100,10
@@ -164,12 +170,12 @@ BEGIN
     CONTROL         "Unpad param type",IDC_CHK_ObjC_UnPadParamType,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,320,134,100,10
     LTEXT           "Pad method colons :",IDC_LBL_ObjC_ColonPad,320,160,70,10
     COMBOBOX        IDC_CBB_ObjC_ColonPad,320,172,70,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "AStyle Language Mode :",IDC_LBL_ASTYLE_LANG_MODE,175,280,90,8
-    COMBOBOX        IDC_CBB_ASTYLE_LANG_MODE,175,292,90,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    DEFPUSHBUTTON   "Save",IDOK,290,290,40,14
-    PUSHBUTTON      "Cancel",IDCANCEL,350,290,40,14
-    PUSHBUTTON      "Import",IDC_BTN_INI_IMPORT,50,290,40,14
-    PUSHBUTTON      "Export",IDC_BTN_INI_EXPORT,110,290,40,14
+    LTEXT           "AStyle Language Mode :",IDC_LBL_ASTYLE_LANG_MODE,175,332,90,8
+    COMBOBOX        IDC_CBB_ASTYLE_LANG_MODE,175,344,90,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "Save",IDOK,290,340,40,14
+    PUSHBUTTON      "Cancel",IDCANCEL,350,340,40,14
+    PUSHBUTTON      "Import",IDC_BTN_INI_IMPORT,50,340,40,14
+    PUSHBUTTON      "Export",IDC_BTN_INI_EXPORT,110,340,40,14
 END
 
 IDD_ABOUT_DLG DIALOGEX 0, 0, 430, 250

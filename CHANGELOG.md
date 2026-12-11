@@ -11,6 +11,14 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
 ## [1.0.0] - 2026-12-12 (fork release)
 
 ### Added
+- First batch of new AStyle 3.6 options exposed in the Options dialog
+  (Formatting Options set): **Newline at end of file** (`eof-newline`),
+  **Squeeze whitespace** (`squeeze-ws`), **Maximum Empty Lines**
+  (`squeeze-lines`), and **Max Code Length Mode** (`max-code-length-mode`
+  = code / total / ignore-side-comments, incl. the experimental
+  ignore-side-comments mode). The options dialog was relaid out (440x360
+  DLU): the Preview group and its Scintilla view grew by ~47 DLU, the
+  "Tab Settings" frame moved down next to the button row.
 - License and attribution files: `LICENSE` (GPL v3), `licenses/AStyle-License.md`
   (MIT), `licenses/Scintilla-License.txt`, `NOTICE`, `AUTHORS`.
 - `CHANGELOG.md` (this file), serving as the GPL v3 §5 notice of modification.
@@ -44,6 +52,24 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
 - `.gitignore`: `bin/` re-enabled as an ignore rule.
 - About/version strings now report "Artistic Style 3.6"
   (`NppAStyleVersion.h`, `readme.txt`).
+- Option persistence refactored: `NppAStyleOption.cpp` now declares every
+  persisted option once in descriptor tables (INI key, member pointer,
+  default, valid range and fallback); `reset()`, `loadConfigInfo()` and
+  `saveConfigInfo()` are table-driven, replacing ~60 hand-synced
+  `Get`/`WritePrivateProfileString` calls. New options are one table row.
+  INI keys and sections are unchanged, so existing `NppAStyle.ini` files
+  remain compatible.
+
+### Fixed
+- `maxCodeLength` type confusion (AGENTS.md issue #2): the member is now a
+  plain `int` (0 = "do not change", 50..200 otherwise) instead of a `size_t`
+  holding `std::string::npos`; the old code wrote a narrowing `-1` into the
+  INI via `_itot()` and only round-tripped by accidental clamping. Legacy
+  INI values are clamped to 0.
+- Options dialog: the `IDC_CBB_MaxContinuationIndent` handler was missing a
+  `break` and fell through into the `IDC_CBB_MaxCodeLength` case, so
+  changing the max-continuation-indent combo also silently overwrote the
+  max-code-length setting with an unrelated value.
 
 ## [0.2.9] - 2023-12-20 (upstream)
 

@@ -299,6 +299,25 @@ Formatting Options:
     first on the new line. The option break-after-logical will
     cause the logical conditional to be placed last on the previous line.
 
+    Squeeze whitespace
+    Remove superfluous internal whitespace (AStyle 3.6 squeeze-ws).
+
+    Newline at end of file
+    End the file with exactly one line end: remove trailing empty lines
+    and add a missing final line end (AStyle 3.6 eof-newline).
+
+    Max Code Length Mode
+    How the Maximum Code Line Width is measured (AStyle 3.6
+    max-code-length-mode): 'Code only' counts the code part, 'Total'
+    counts code plus side comments, 'Ignore side comments' ignores
+    trailing side comments when checking the line length (experimental).
+
+    Maximum Empty Lines
+    Remove empty lines exceeding the given number (AStyle 3.6
+    squeeze-lines). 'Do not change' keeps the AStyle default. Note:
+    'Delete empty lines' since AStyle 3.5 only applies inside function
+    bodies; this option is the file-wide equivalent.
+
 Objective-C Options:
 --------------------
     Pad method prefix

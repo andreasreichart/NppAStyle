@@ -99,6 +99,12 @@
 #define IDC_CHK_CloseTemplates          (IDD_ASTYLE_OPTION_DLG + 81)
 #define IDC_CHK_StripCommentPrefix      (IDD_ASTYLE_OPTION_DLG + 82)
 #define IDC_CHK_BreakLineAfterLogical   (IDD_ASTYLE_OPTION_DLG + 83)
+#define IDC_CHK_SqueezeWhitespace       (IDD_ASTYLE_OPTION_DLG + 84)
+#define IDC_CHK_EOFNewline              (IDD_ASTYLE_OPTION_DLG + 85)
+#define IDC_LBL_SqueezeEmptyLines       (IDD_ASTYLE_OPTION_DLG + 86)
+#define IDC_CBB_SqueezeEmptyLines       (IDD_ASTYLE_OPTION_DLG + 87)
+#define IDC_LBL_MaxCodeLengthMode       (IDD_ASTYLE_OPTION_DLG + 88)
+#define IDC_CBB_MaxCodeLengthMode       (IDD_ASTYLE_OPTION_DLG + 89)
 // Objective-C Options
 #define IDC_GRP_Objective_C             (IDD_ASTYLE_OPTION_DLG + 90)
 #define IDC_CHK_ObjC_AlignMethodColon   (IDD_ASTYLE_OPTION_DLG + 91)

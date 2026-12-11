@@ -4,7 +4,11 @@
  * Author:      YWX (wxFortranIndent@163.com)
  * Created:     2015-7-26
  * Copyright:   (c) YWX <wxFortranIndent@163.com>
+ *              Portions (c) 2026 Andreas Reichart <andreas.reichart@gmail.com>
  * Licence:     GNU General Public License, version 3
+ * Modified:    Dec 2026, NppAStyle fork maintenance (option descriptor table
+ *              in NppAStyleOption.cpp is the single source of truth for the
+ *              persisted members); see CHANGELOG.md
  **************************************************************/
 
 #ifndef _NPP_ASTYLE_OPTION_H_
@@ -91,8 +95,12 @@ struct NppAStyleOption
 	// bool shouldConvertTabs;
 	bool shouldCloseTemplates;
 	bool shouldStripCommentPrefix;
-	size_t maxCodeLength;
+	int maxCodeLength; // 0 = "do not change" (no limit), otherwise 50..200
+	int maxCodeLengthMode; // 0 = code, 1 = total, 2 = ignore side comments
 	bool shouldBreakLineAfterLogical;
+	bool shouldSqueezeWhitespace;
+	bool shouldEOFNewline;
+	int squeezeEmptyLines; // 0 = "do not change", otherwise 1..5
 	// Objective-C Options
 	bool shouldAlignMethodColon;
 	bool shouldPadMethodPrefix;
