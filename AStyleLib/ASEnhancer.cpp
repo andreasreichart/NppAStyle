@@ -1,5 +1,5 @@
 // ASEnhancer.cpp
-// Copyright (c) 2023 The Artistic Style Authors.
+// Copyright (c) 2026 The Artistic Style Authors.
 // This code is licensed under the MIT License.
 // License.md describes the conditions under which this software may be distributed.
 
@@ -34,7 +34,8 @@ void ASEnhancer::init(int  _fileType,
                       bool _preprocBlockIndent,
                       bool _preprocDefineIndent,
                       bool _emptyLineFill,
-                      std::vector<const std::pair<const std::string, const std::string>* >* _indentableMacros)
+                      std::vector<const std::pair<const std::string, const std::string>* >* _indentableMacros,
+                      bool _preserveIndent)
 {
 	// formatting variables from ASFormatter and ASBeautifier
 	ASBase::init(_fileType);
@@ -48,6 +49,7 @@ void ASEnhancer::init(int  _fileType,
 	preprocDefineIndent = _preprocDefineIndent;
 	emptyLineFill = _emptyLineFill;
 	indentableMacros = _indentableMacros;
+	preserveIndent = _preserveIndent;
 	quoteChar = '\'';
 
 	// unindent variables
@@ -83,12 +85,16 @@ void ASEnhancer::init(int  _fileType,
  * unindents the case blocks
  *
  * @param line       the original formatted line will be updated if necessary.
+ * @param isNoIndentLine  the line was not indented by ASBeautifier, it is parsed but not re-indented.
  */
-void ASEnhancer::enhance(std::string& line, bool isInNamespace, bool isInPreprocessor, bool isInSQL)
+void ASEnhancer::enhance(std::string& line, bool isInNamespace, bool isInPreprocessor, bool isInSQL, bool isNoIndentLine)
 {
 	shouldUnindentLine = true;
 	shouldUnindentComment = false;
 	lineNumber++;
+
+	if (preserveIndent)
+		return;
 
 	// check for beginning of event table
 	if (nextLineIsEventIndent)
@@ -104,7 +110,7 @@ void ASEnhancer::enhance(std::string& line, bool isInNamespace, bool isInPreproc
 		nextLineIsDeclareIndent = false;
 	}
 
-	if (line.length() == 0
+	if (line.empty()
 	        && !isInEventTable
 	        && !isInDeclareSection
 	        && !emptyLineFill)
@@ -120,6 +126,11 @@ void ASEnhancer::enhance(std::string& line, bool isInNamespace, bool isInPreproc
 
 	// parse characters in the current line
 	parseCurrentLine(line, isInPreprocessor, isInSQL);
+
+	// the continuation of a block comment which follows code keeps its original indent,
+	// it must not be changed again or it moves with each formatting run
+	if (isNoIndentLine)
+		return;
 
 	// check for SQL indentable lines
 	if (isInDeclareSection)
@@ -155,7 +166,7 @@ void ASEnhancer::convertForceTabIndentToSpaces(std::string& line) const
 	// replace tab indents with spaces
 	for (size_t i = 0; i < line.length(); i++)
 	{
-		if (!isWhiteSpace(line[i]))
+		if (!std::isblank(line[i]))
 			break;
 		if (line[i] == '\t')
 		{
@@ -188,7 +199,7 @@ void ASEnhancer::convertSpaceIndentToForceTab(std::string& line) const
  * @param caseIndex     the line index of the case statement.
  * @return              the line index of the colon.
  */
-size_t ASEnhancer::findCaseColon(const std::string& line, size_t caseIndex) const
+size_t ASEnhancer::findCaseColon(std::string_view line, size_t caseIndex) const
 {
 	size_t i = caseIndex;
 	bool isInQuote_ = false;
@@ -238,7 +249,7 @@ size_t ASEnhancer::findCaseColon(const std::string& line, size_t caseIndex) cons
  */
 int ASEnhancer::indentLine(std::string& line, int indent) const
 {
-	if (line.length() == 0
+	if (line.empty()
 	        && !emptyLineFill)
 		return 0;
 
@@ -276,9 +287,9 @@ int ASEnhancer::indentLine(std::string& line, int indent) const
  * @param index         the current line index.
  * @return              true if a hit.
  */
-bool ASEnhancer::isBeginDeclareSectionSQL(const std::string& line, size_t index) const
+bool ASEnhancer::isBeginDeclareSectionSQL(std::string_view line, size_t index) const
 {
-	std::string word;
+
 	size_t hits = 0;
 	size_t i;
 	for (i = index; i < line.length(); i++)
@@ -290,8 +301,8 @@ bool ASEnhancer::isBeginDeclareSectionSQL(const std::string& line, size_t index)
 			break;
 		if (!isCharPotentialHeader(line, i))
 			continue;
-		word = getCurrentWord(line, i);
-		for (char& character : word)
+		std::string_view word = getCurrentWord(line, i);
+		for (char character : word)
 			character = (char) toupper(character);
 		if (word == "EXEC" || word == "SQL")
 		{
@@ -325,9 +336,8 @@ bool ASEnhancer::isBeginDeclareSectionSQL(const std::string& line, size_t index)
  * @param index         the current line index.
  * @return              true if a hit.
  */
-bool ASEnhancer::isEndDeclareSectionSQL(const std::string& line, size_t index) const
+bool ASEnhancer::isEndDeclareSectionSQL(std::string_view line, size_t index) const
 {
-	std::string word;
 	size_t hits = 0;
 	size_t i;
 	for (i = index; i < line.length(); i++)
@@ -339,8 +349,8 @@ bool ASEnhancer::isEndDeclareSectionSQL(const std::string& line, size_t index) c
 			break;
 		if (!isCharPotentialHeader(line, i))
 			continue;
-		word = getCurrentWord(line, i);
-		for (char& character : word)
+		std::string_view word = getCurrentWord(line, i);
+		for (char character : word)
 			character = (char) toupper(character);
 		if (word == "EXEC" || word == "SQL")
 		{
@@ -374,7 +384,7 @@ bool ASEnhancer::isEndDeclareSectionSQL(const std::string& line, size_t index) c
  * @return     false = one-line brace has not been reached.
  *             true  = one-line brace has been reached.
  */
-bool ASEnhancer::isOneLineBlockReached(const std::string& line, int startChar) const
+bool ASEnhancer::isOneLineBlockReached(std::string_view line, int startChar) const
 {
 	assert(line[startChar] == '{');
 
@@ -455,7 +465,7 @@ void ASEnhancer::parseCurrentLine(std::string& line, bool isInPreprocessor, bool
 		char ch = line[i];
 
 		// bypass whitespace
-		if (isWhiteSpace(ch))
+		if (std::isblank(ch))
 			continue;
 
 		// handle special characters (i.e. backslash+character such as \n, \t, ...)
@@ -619,7 +629,7 @@ void ASEnhancer::parseCurrentLine(std::string& line, bool isInPreprocessor, bool
 			// bypass the entire word
 			if (isPotentialKeyword)
 			{
-				std::string name = getCurrentWord(line, i);
+				std::string_view name = getCurrentWord(line, i);
 				i += name.length() - 1;
 			}
 			continue;
@@ -692,7 +702,7 @@ size_t ASEnhancer::processSwitchBlock(std::string& line, size_t index)
 		i++;
 		for (; i < line.length(); i++)			// bypass whitespace
 		{
-			if (!isWhiteSpace(line[i]))
+			if (!std::isblank(line[i]))
 				break;
 		}
 		if (i < line.length())
@@ -712,7 +722,7 @@ size_t ASEnhancer::processSwitchBlock(std::string& line, size_t index)
 	}
 	if (isPotentialKeyword)
 	{
-		std::string name = getCurrentWord(line, i);          // bypass the entire name
+		std::string_view name = getCurrentWord(line, i);          // bypass the entire name
 		i += name.length() - 1;
 	}
 	return i;

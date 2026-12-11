@@ -59,7 +59,7 @@ void NppAStyleOptionDlg::initDlgComboList()
 	}
 	SendDlgItemMessage( IDC_CBB_ASTYLE_LANG_MODE, CB_SETCURSEL, ( WPARAM ) m_languageMode, 0 );
 
-	TCHAR *listBraceStyle[] = { TEXT( "None" ), TEXT( "Allman (ANSI)" ), TEXT( "Java" ), TEXT( "Kernighan & Ritchie (K&R)" ), TEXT( "Stroustrup" ), TEXT( "Whitesmith" ), TEXT( "VTK" ), TEXT( "Ratliff" ), TEXT( "GNU" ), TEXT( "Linux" ), TEXT( "Horstmann" ), TEXT( "One True Brace (1TBS)" ), TEXT( "Google" ), TEXT( "Mozilla" ), TEXT( "Webkit" ), TEXT( "Pico" ), TEXT( "Lisp" ), 0 };
+	const wchar_t *listBraceStyle[] = { TEXT( "None" ), TEXT( "Allman (ANSI)" ), TEXT( "Java" ), TEXT( "Kernighan & Ritchie (K&R)" ), TEXT( "Stroustrup" ), TEXT( "Whitesmith" ), TEXT( "VTK" ), TEXT( "Ratliff" ), TEXT( "GNU" ), TEXT( "Linux" ), TEXT( "Horstmann" ), TEXT( "One True Brace (1TBS)" ), TEXT( "Google" ), TEXT( "Mozilla" ), TEXT( "Webkit" ), TEXT( "Pico" ), TEXT( "Lisp" ), 0 };
 #define FormattingStyleCount sizeof(listBraceStyle)/sizeof(TCHAR *)-1
 	hWndComboBox = GetDlgItem( IDC_CBB_BRACKET_STYLE );
 	for( int i = 0; i < FormattingStyleCount ; ++i )
@@ -68,7 +68,7 @@ void NppAStyleOptionDlg::initDlgComboList()
 		::SendMessage( hWndComboBox, ( UINT ) CB_ADDSTRING, 0, ( LPARAM ) strLabel );
 	}
 
-	TCHAR *listOptionSet[] = { TEXT( "Brace Modify Options" ), TEXT( "Indentation Options" ), TEXT( "Padding Options" ), TEXT( "Formatting Options" ), TEXT( "Objective-C Options" ), 0 };
+	const wchar_t *listOptionSet[] = { TEXT( "Brace Modify Options" ), TEXT( "Indentation Options" ), TEXT( "Padding Options" ), TEXT( "Formatting Options" ), TEXT( "Objective-C Options" ), 0 };
 	hWndComboBox = GetDlgItem( IDC_CBB_ASTYLE_OPTION_SET );
 	for( int i = 0; i < 5 ; ++i )
 	{
@@ -76,10 +76,10 @@ void NppAStyleOptionDlg::initDlgComboList()
 		::SendMessage( hWndComboBox, ( UINT ) CB_ADDSTRING, 0, ( LPARAM ) strLabel );
 	}
 
-	TCHAR *listMinConditional[] = { TEXT( "Zero" ), TEXT( "One" ), TEXT( "Two" ), TEXT( "One Half" ), 0 };
-	TCHAR *listPtrAlign[] = { TEXT( "None" ), TEXT( "Type" ), TEXT( "Middle" ), TEXT( "Name" ), 0 };
-	TCHAR *listRefAlign[] = { TEXT( "None" ), TEXT( "Type" ), TEXT( "Middle" ), TEXT( "Name" ), TEXT( "Same as Pointer" ), 0 };
-	TCHAR *listObjCColonPad[] = { TEXT( "No Change" ), TEXT( "None" ), TEXT( "All" ), TEXT( "After" ), TEXT( "Before" ), 0 };
+	const wchar_t *listMinConditional[] = { TEXT( "Zero" ), TEXT( "One" ), TEXT( "Two" ), TEXT( "One Half" ), 0 };
+	const wchar_t*listPtrAlign[] = { TEXT( "None" ), TEXT( "Type" ), TEXT( "Middle" ), TEXT( "Name" ), 0 };
+	const wchar_t*listRefAlign[] = { TEXT( "None" ), TEXT( "Type" ), TEXT( "Middle" ), TEXT( "Name" ), TEXT( "Same as Pointer" ), 0 };
+	const wchar_t*listObjCColonPad[] = { TEXT( "No Change" ), TEXT( "None" ), TEXT( "All" ), TEXT( "After" ), TEXT( "Before" ), 0 };
 
 	hWndComboBox = GetDlgItem( IDC_CBB_MinConditionalIndent );
 	for( int i = 0; i < 4 ; ++i )
@@ -308,7 +308,7 @@ void NppAStyleOptionDlg::updateDlgPreviewText()
 	}
 	else
 	{
-		unsigned int pos = ::SendMessage( hWndPreviewCtrl, SCI_GETCURRENTPOS, 0, 0 );
+		int pos = ::SendMessage( hWndPreviewCtrl, SCI_GETCURRENTPOS, 0, 0 );
 		::SendMessage( hWndPreviewCtrl, SCI_SETWRAPMODE, SC_WRAP_NONE, 0 );
 		LPARAM lw = ::SendMessage( hWndPreviewCtrl, SCI_TEXTWIDTH, STYLE_LINENUMBER, (LPARAM) "_999" );
 		::SendMessage( hWndPreviewCtrl, SCI_SETMARGINWIDTHN, 0, lw );

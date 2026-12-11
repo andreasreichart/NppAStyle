@@ -1,5 +1,5 @@
 // ASBeautifier.cpp
-// Copyright (c) 2023 The Artistic Style Authors.
+// Copyright (c) 2026 The Artistic Style Authors.
 // This code is licensed under the MIT License.
 // License.md describes the conditions under which this software may be distributed.
 
@@ -10,12 +10,15 @@
 #include "astyle.h"
 
 #include <algorithm>
+#include <string_view>
+
 
 //-----------------------------------------------------------------------------
 // astyle namespace
 //-----------------------------------------------------------------------------
 
 namespace astyle {
+
 //
 // this must be global
 static int g_preprocessorCppExternCBrace;
@@ -31,24 +34,10 @@ static int g_preprocessorCppExternCBrace;
  */
 ASBeautifier::ASBeautifier()
 {
-	waitingBeautifierStack = nullptr;
-	activeBeautifierStack = nullptr;
-	waitingBeautifierStackLengthStack = nullptr;
-	activeBeautifierStackLengthStack = nullptr;
-
-	headerStack = nullptr;
-	tempStacks = nullptr;
-	parenDepthStack = nullptr;
-	blockStatementStack = nullptr;
-	parenStatementStack = nullptr;
-	braceBlockStateStack = nullptr;
-	continuationIndentStack = nullptr;
-	continuationIndentStackSizeStack = nullptr;
-	parenIndentStack = nullptr;
-	preprocIndentStack = nullptr;
 	sourceIterator = nullptr;
 	isModeManuallySet = false;
 	shouldForceTabIndentation = false;
+	shouldPreserveIndent = false;
 	setSpaceIndentation(4);
 	setContinuationIndentation(1);
 	setMinConditionalIndentOption(MINCOND_TWO);
@@ -58,13 +47,16 @@ ASBeautifier::ASBeautifier()
 	setClassIndent(false);
 	setModifierIndent(false);
 	setSwitchIndent(false);
+	setNoIndentIfAfterElseMode(false);
 	setCaseIndent(false);
 	setSqueezeWhitespace(false);
+	setPreserveWhitespace(false);
 	setLambdaIndentation(false);
 	setBlockIndent(false);
 	setBraceIndent(false);
 	setBraceIndentVtk(false);
 	setNamespaceIndent(false);
+	setExternCIndent(false);
 	setAfterParenIndent(false);
 	setLabelIndent(false);
 	setEmptyLineFill(false);
@@ -72,17 +64,18 @@ ASBeautifier::ASBeautifier()
 	setPreprocDefineIndent(false);
 	setPreprocConditionalIndent(false);
 	setAlignMethodColon(false);
-	isInAssignment = false;
+	isInAssignment = isInInitializerList = isInMultiLineString = false;
 
 	// initialize ASBeautifier member vectors
 	beautifierFileType = INVALID_TYPE;		// reset to an invalid type
-	headers = new std::vector<const std::string*>;
-	nonParenHeaders = new std::vector<const std::string*>;
-	assignmentOperators = new std::vector<const std::string*>;
-	nonAssignmentOperators = new std::vector<const std::string*>;
-	preBlockStatements = new std::vector<const std::string*>;
-	preCommandHeaders = new std::vector<const std::string*>;
-	indentableHeaders = new std::vector<const std::string*>;
+	headers = std::make_shared<std::vector<const std::string*>>();
+	nonParenHeaders = std::make_shared<std::vector<const std::string*>>();
+	assignmentOperators = std::make_shared<std::vector<const std::string*>>();
+	nonAssignmentOperators = std::make_shared<std::vector<const std::string*>>();
+	preBlockStatements = std::make_shared<std::vector<const std::string*>>();
+	preCommandHeaders = std::make_shared<std::vector<const std::string*>>();
+	indentableHeaders = std::make_shared<std::vector<const std::string*>>();
+	lambdaStartIndent = 0;
 }
 
 /**
@@ -97,41 +90,37 @@ ASBeautifier::ASBeautifier()
 ASBeautifier::ASBeautifier(const ASBeautifier& other) : ASBase(other)
 {
 	// these don't need to copy the stack
-	waitingBeautifierStack = nullptr;
-	activeBeautifierStack = nullptr;
-	waitingBeautifierStackLengthStack = nullptr;
-	activeBeautifierStackLengthStack = nullptr;
+	// (default-constructed to nullptr, as before)
 
-	// vector '=' operator performs a DEEP copy of all elements in the vector
+	// vector copy construction performs a DEEP copy of all elements in the vector
 
-	headerStack = new std::vector<const std::string*>;
-	*headerStack = *other.headerStack;
+	headerStack = std::make_unique<std::vector<const std::string*>>(*other.headerStack);
 
 	tempStacks = copyTempStacks(other);
 
-	parenDepthStack = new std::vector<int>;
-	*parenDepthStack = *other.parenDepthStack;
+	parenDepthStack = std::make_unique<std::vector<int>>(*other.parenDepthStack);
+	parenBlockStateStack = std::make_unique<std::vector<ParenBlockState>>(*other.parenBlockStateStack);
 
-	blockStatementStack = new std::vector<bool>;
-	*blockStatementStack = *other.blockStatementStack;
+	blockStatementStack = std::make_unique<std::vector<bool>>(*other.blockStatementStack);
+	blockConditionalStack = std::make_unique<std::vector<bool>>(*other.blockConditionalStack);
+	blockQuestionStack = std::make_unique<std::vector<int>>(*other.blockQuestionStack);
 
-	parenStatementStack = new std::vector<bool>;
-	*parenStatementStack = *other.parenStatementStack;
+	parenStatementStack = std::make_unique<std::vector<bool>>(*other.parenStatementStack);
 
-	braceBlockStateStack = new std::vector<bool>;
-	*braceBlockStateStack = *other.braceBlockStateStack;
+	braceBlockStateStack = std::make_unique<std::vector<bool>>(*other.braceBlockStateStack);
+	lambdaBodyStateStack = std::make_unique<std::vector<bool>>(*other.lambdaBodyStateStack);
 
-	continuationIndentStack = new std::vector<int>;
-	*continuationIndentStack = *other.continuationIndentStack;
+	continuationIndentStack = std::make_unique<std::vector<int>>(*other.continuationIndentStack);
 
-	continuationIndentStackSizeStack = new std::vector<size_t>;
-	*continuationIndentStackSizeStack = *other.continuationIndentStackSizeStack;
+	continuationIndentStackSizeStack = std::make_unique<std::vector<size_t>>(*other.continuationIndentStackSizeStack);
 
-	parenIndentStack = new std::vector<int>;
-	*parenIndentStack = *other.parenIndentStack;
+	parenIndentStack = std::make_unique<std::vector<int>>(*other.parenIndentStack);
 
-	preprocIndentStack = new std::vector<std::pair<int, int> >;
-	*preprocIndentStack = *other.preprocIndentStack;
+	preprocIndentStack = std::make_unique<std::vector<std::pair<int, int> >>(*other.preprocIndentStack);
+
+	lambdaDepthStack = std::make_unique<std::vector<int>>(*other.lambdaDepthStack);
+	lambdaParenDepthStack = std::make_unique<std::vector<int>>(*other.lambdaParenDepthStack);
+	lambdaBraceDepthStack = std::make_unique<std::vector<size_t>>(*other.lambdaBraceDepthStack);
 
 	// Copy the pointers to std::vectors.
 	// This is ok because the original ASBeautifier object
@@ -152,6 +141,7 @@ ASBeautifier::ASBeautifier(const ASBeautifier& other) : ASBase(other)
 	runInIndentContinuation = other.runInIndentContinuation;
 	nonInStatementBrace = other.nonInStatementBrace;
 	objCColonAlignSubsequent = other.objCColonAlignSubsequent;
+	commentLineDeficit = other.commentLineDeficit;
 	lineCommentNoBeautify = other.lineCommentNoBeautify;
 	isElseHeaderIndent = other.isElseHeaderIndent;
 	isCaseHeaderCommentIndent = other.isCaseHeaderCommentIndent;
@@ -177,11 +167,12 @@ ASBeautifier::ASBeautifier(const ASBeautifier& other) : ASBase(other)
 	isInAsm = other.isInAsm;
 	isInAsmOneLine = other.isInAsmOneLine;
 	isInAsmBlock = other.isInAsmBlock;
+	isInAsmBlockBody = other.isInAsmBlockBody;
 	isInComment = other.isInComment;
 	isInPreprocessorComment = other.isInPreprocessorComment;
 	isInRunInComment = other.isInRunInComment;
 	isInCase = other.isInCase;
-	isInQuestion = other.isInQuestion;
+	questionMarkCount = other.questionMarkCount;
 	isContinuation = other.isContinuation;
 	isInHeader = other.isInHeader;
 	isInTemplate = other.isInTemplate;
@@ -189,6 +180,7 @@ ASBeautifier::ASBeautifier(const ASBeautifier& other) : ASBase(other)
 	isInDefineDefinition = other.isInDefineDefinition;
 	classIndent = other.classIndent;
 	isIndentModeOff = other.isIndentModeOff;
+	shouldPreserveIndent = other.shouldPreserveIndent;
 	isInClassHeader = other.isInClassHeader;
 	isInClassHeaderTab = other.isInClassHeaderTab;
 	isInClassInitializer = other.isInClassInitializer;
@@ -203,15 +195,28 @@ ASBeautifier::ASBeautifier(const ASBeautifier& other) : ASBase(other)
 	isInEnum = other.isInEnum;
 	isInEnumTypeID = other.isInEnumTypeID;
 	isInStruct = other.isInStruct;
+	isInDesignatedInit = other.isInDesignatedInit;
 	isInLet = other.isInLet;
+	isInExternCHeader = other.isInExternCHeader;
 	isInTrailingReturnType = other.isInTrailingReturnType;
+	isInConstevalCondition = other.isInConstevalCondition;
+	isInLambdaIntroducer = other.isInLambdaIntroducer;
+	switchCaseStack = other.switchCaseStack;
+	isLastSquareBracketLambda = other.isLastSquareBracketLambda;
 	modifierIndent = other.modifierIndent;
 	switchIndent = other.switchIndent;
+	noIndentIfAfterElse = other.noIndentIfAfterElse;
 	caseIndent = other.caseIndent;
 	squeezeWhitespace = other.squeezeWhitespace;
+	preserveWhitespace = other.preserveWhitespace;
+
 	attemptLambdaIndentation = other.attemptLambdaIndentation;
 	isInAssignment = other.isInAssignment;
+	isInInitializerList = other.isInInitializerList;
+	isInMultiLineString = other.isInMultiLineString;
+
 	namespaceIndent = other.namespaceIndent;
+	externCIndent = other.externCIndent;
 	braceIndent = other.braceIndent;
 	braceIndentVtk = other.braceIndentVtk;
 	blockIndent = other.blockIndent;
@@ -225,14 +230,19 @@ ASBeautifier::ASBeautifier(const ASBeautifier& other) : ASBase(other)
 	lineOpensWithComment = other.lineOpensWithComment;
 	lineStartsInComment = other.lineStartsInComment;
 	backslashEndsPrevLine = other.backslashEndsPrevLine;
+	quoteContinuationIndent = other.quoteContinuationIndent;
+
 	blockCommentNoIndent = other.blockCommentNoIndent;
 	blockCommentNoBeautify = other.blockCommentNoBeautify;
+	commentOpenerColumn = other.commentOpenerColumn;
 	previousLineProbationTab = other.previousLineProbationTab;
 	lineBeginsWithOpenBrace = other.lineBeginsWithOpenBrace;
 	lineBeginsWithCloseBrace = other.lineBeginsWithCloseBrace;
 	lineBeginsWithComma = other.lineBeginsWithComma;
+	prevLineBeginsWithComma = other.prevLineBeginsWithComma;
 	lineIsCommentOnly = other.lineIsCommentOnly;
 	lineIsLineCommentOnly = other.lineIsLineCommentOnly;
+	lineEndsInLineComment = other.lineEndsInLineComment;
 	shouldIndentBracedLine = other.shouldIndentBracedLine;
 	isInSwitch = other.isInSwitch;
 	foundPreCommandHeader = other.foundPreCommandHeader;
@@ -241,6 +251,17 @@ ASBeautifier::ASBeautifier(const ASBeautifier& other) : ASBase(other)
 	shouldIndentPreprocDefine = other.shouldIndentPreprocDefine;
 	shouldIndentPreprocConditional = other.shouldIndentPreprocConditional;
 	lambdaIndicator = other.lambdaIndicator;
+	lambdaDepth = other.lambdaDepth;
+	lambdaCaptureParenDepth = other.lambdaCaptureParenDepth;
+	lambdaIntroducerParenDepth = other.lambdaIntroducerParenDepth;
+	newKeywordParenDepth = other.newKeywordParenDepth;
+	stmtParenDepth = other.stmtParenDepth;
+	stmtParenHeaderBase = other.stmtParenHeaderBase;
+	stmtParenBraceLevel = other.stmtParenBraceLevel;
+	newKeywordSpaceIndent = other.newKeywordSpaceIndent;
+	blockSpaceIndent = other.blockSpaceIndent;
+	lastLambdaDepth = other.lastLambdaDepth;
+
 
 	indentCount = other.indentCount;
 	spaceIndentCount = other.spaceIndentCount;
@@ -260,6 +281,11 @@ ASBeautifier::ASBeautifier(const ASBeautifier& other) : ASBase(other)
 	maxContinuationIndent = other.maxContinuationIndent;
 	classInitializerIndents = other.classInitializerIndents;
 	templateDepth = other.templateDepth;
+	templateArgFallbackIndent = other.templateArgFallbackIndent;
+	templateArgIndentCount = other.templateArgIndentCount;
+	isTemplateArgLineRegistered = other.isTemplateArgLineRegistered;
+	templateArgIndentStackSize = other.templateArgIndentStackSize;
+	templateArgIndents = other.templateArgIndents;
 	squareBracketCount = other.squareBracketCount;
 	prevFinalLineSpaceIndentCount = other.prevFinalLineSpaceIndentCount;
 	prevFinalLineIndentCount = other.prevFinalLineIndentCount;
@@ -268,30 +294,20 @@ ASBeautifier::ASBeautifier(const ASBeautifier& other) : ASBase(other)
 	quoteChar = other.quoteChar;
 	prevNonSpaceCh = other.prevNonSpaceCh;
 	currentNonSpaceCh = other.currentNonSpaceCh;
+	isPrevLineCode = other.isPrevLineCode;
+	externCBraceLevels = other.externCBraceLevels;
 	currentNonLegalCh = other.currentNonLegalCh;
 	prevNonLegalCh = other.prevNonLegalCh;
+	bracesNestingLevel = other.bracesNestingLevel;
+	bracesNestingLevelOfStruct = other.bracesNestingLevelOfStruct;
+	lambdaStartIndent = other.lambdaStartIndent;
 }
 
 /**
  * ASBeautifier's destructor
+ * All member vectors are smart pointers, so cleanup is automatic.
  */
-ASBeautifier::~ASBeautifier()
-{
-	deleteBeautifierContainer(waitingBeautifierStack);
-	deleteBeautifierContainer(activeBeautifierStack);
-	deleteContainer(waitingBeautifierStackLengthStack);
-	deleteContainer(activeBeautifierStackLengthStack);
-	deleteContainer(headerStack);
-	deleteTempStacksContainer(tempStacks);
-	deleteContainer(parenDepthStack);
-	deleteContainer(blockStatementStack);
-	deleteContainer(parenStatementStack);
-	deleteContainer(braceBlockStateStack);
-	deleteContainer(continuationIndentStack);
-	deleteContainer(continuationIndentStackSizeStack);
-	deleteContainer(parenIndentStack);
-	deleteContainer(preprocIndentStack);
-}
+ASBeautifier::~ASBeautifier() = default;
 
 /**
  * initialize the ASBeautifier.
@@ -311,28 +327,38 @@ void ASBeautifier::init(ASSourceIterator* iter)
 	ASBase::init(getFileType());
 	g_preprocessorCppExternCBrace = 0;
 
-	initContainer(waitingBeautifierStack, new std::vector<ASBeautifier*>);
-	initContainer(activeBeautifierStack, new std::vector<ASBeautifier*>);
+	// the ASFormatter object is never deleted, so any existing vectors
+	// must be replaced (not merely populated) before starting a new file
+	waitingBeautifierStack = std::make_unique<std::vector<std::unique_ptr<ASBeautifier>>>();
+	activeBeautifierStack = std::make_unique<std::vector<std::unique_ptr<ASBeautifier>>>();
 
-	initContainer(waitingBeautifierStackLengthStack, new std::vector<size_t>);
-	initContainer(activeBeautifierStackLengthStack, new std::vector<size_t>);
+	waitingBeautifierStackLengthStack = std::make_unique<std::vector<size_t>>();
+	activeBeautifierStackLengthStack = std::make_unique<std::vector<size_t>>();
 
-	initContainer(headerStack, new std::vector<const std::string*>);
+	headerStack = std::make_unique<std::vector<const std::string*>>();
 
-	initTempStacksContainer(tempStacks, new std::vector<std::vector<const std::string*>*>);
-	tempStacks->emplace_back(new std::vector<const std::string*>);
+	tempStacks = std::make_unique<std::vector<std::unique_ptr<std::vector<const std::string*>>>>();
+	tempStacks->emplace_back(std::make_unique<std::vector<const std::string*>>());
 
-	initContainer(parenDepthStack, new std::vector<int>);
-	initContainer(blockStatementStack, new std::vector<bool>);
-	initContainer(parenStatementStack, new std::vector<bool>);
-	initContainer(braceBlockStateStack, new std::vector<bool>);
+	parenDepthStack = std::make_unique<std::vector<int>>();
+	parenBlockStateStack = std::make_unique<std::vector<ParenBlockState>>();
+	blockStatementStack = std::make_unique<std::vector<bool>>();
+	blockConditionalStack = std::make_unique<std::vector<bool>>();
+	blockQuestionStack = std::make_unique<std::vector<int>>();
+	parenStatementStack = std::make_unique<std::vector<bool>>();
+	braceBlockStateStack = std::make_unique<std::vector<bool>>();
 	// do not use emplace_back on std::vector<bool> until supported by macOS
 	braceBlockStateStack->push_back(true);
-	initContainer(continuationIndentStack, new std::vector<int>);
-	initContainer(continuationIndentStackSizeStack, new std::vector<size_t>);
+	lambdaBodyStateStack = std::make_unique<std::vector<bool>>();
+	lambdaBodyStateStack->push_back(false);
+	continuationIndentStack = std::make_unique<std::vector<int>>();
+	continuationIndentStackSizeStack = std::make_unique<std::vector<size_t>>();
 	continuationIndentStackSizeStack->emplace_back(0);
-	initContainer(parenIndentStack, new std::vector<int>);
-	initContainer(preprocIndentStack, new std::vector<std::pair<int, int> >);
+	parenIndentStack = std::make_unique<std::vector<int>>();
+	preprocIndentStack = std::make_unique<std::vector<std::pair<int, int> >>();
+	lambdaDepthStack = std::make_unique<std::vector<int>>();
+	lambdaParenDepthStack = std::make_unique<std::vector<int>>();
+	lambdaBraceDepthStack = std::make_unique<std::vector<size_t>>();
 
 	previousLastLineHeader = nullptr;
 	currentHeader = nullptr;
@@ -343,12 +369,13 @@ void ASBeautifier::init(ASSourceIterator* iter)
 	isInAsm = false;
 	isInAsmOneLine = false;
 	isInAsmBlock = false;
+	isInAsmBlockBody = false;
 	isInComment = false;
 	isInPreprocessorComment = false;
 	isInRunInComment = false;
 	isContinuation = false;
 	isInCase = false;
-	isInQuestion = false;
+	questionMarkCount = 0;
 	isIndentModeOff = false;
 	isInClassHeader = false;
 	isInClassHeaderTab = false;
@@ -364,12 +391,28 @@ void ASBeautifier::init(ASSourceIterator* iter)
 	isInEnum = false;
 	isInEnumTypeID = false;
 	isInStruct = false;
+	isInDesignatedInit = false;
 	isInLet = false;
+	isInExternCHeader = false;
 	isInHeader = false;
 	isInTemplate = false;
 	isInConditional = false;
 	isInTrailingReturnType = false;
+	isInConstevalCondition = false;
+	isInLambdaIntroducer = false;
+	switchCaseStack.clear();
+	isLastSquareBracketLambda = false;
 	lambdaIndicator = false;
+	lambdaDepth = 0;
+	lambdaCaptureParenDepth = -1;
+	lambdaIntroducerParenDepth = 0;
+	newKeywordParenDepth = -1;
+	stmtParenDepth = 0;
+	stmtParenHeaderBase = 0;
+	stmtParenBraceLevel = 0;
+	newKeywordSpaceIndent = 0;
+	blockSpaceIndent = 0;
+	lastLambdaDepth = 0;
 
 	indentCount = 0;
 	spaceIndentCount = 0;
@@ -379,6 +422,11 @@ void ASBeautifier::init(ASSourceIterator* iter)
 	lineOpeningBlocksNum = 0;
 	lineClosingBlocksNum = 0;
 	templateDepth = 0;
+	templateArgFallbackIndent = 0;
+	templateArgIndentCount = 0;
+	isTemplateArgLineRegistered = false;
+	templateArgIndentStackSize = 0;
+	templateArgIndents.clear();
 	squareBracketCount = 0;
 	parenDepth = 0;
 	blockTabCount = 0;
@@ -388,12 +436,15 @@ void ASBeautifier::init(ASSourceIterator* iter)
 	preprocBlockIndent = 0;
 	prevNonSpaceCh = '{';
 	currentNonSpaceCh = '{';
+	isPrevLineCode = false;
+	externCBraceLevels.clear();
 	prevNonLegalCh = '{';
 	currentNonLegalCh = '{';
 	quoteChar = ' ';
 	probationHeader = nullptr;
 	lastLineHeader = nullptr;
 	backslashEndsPrevLine = false;
+	quoteContinuationIndent = 0;
 	lineOpensWithLineComment = false;
 	lineOpensWithComment = false;
 	lineStartsInComment = false;
@@ -404,12 +455,15 @@ void ASBeautifier::init(ASSourceIterator* iter)
 	isCaseHeaderCommentIndent = false;
 	blockCommentNoIndent = false;
 	blockCommentNoBeautify = false;
+	commentOpenerColumn = -1;
 	previousLineProbationTab = false;
 	lineBeginsWithOpenBrace = false;
 	lineBeginsWithCloseBrace = false;
 	lineBeginsWithComma = false;
+	prevLineBeginsWithComma = false;
 	lineIsCommentOnly = false;
 	lineIsLineCommentOnly = false;
+	lineEndsInLineComment = false;
 	shouldIndentBracedLine = true;
 	isInSwitch = false;
 	foundPreCommandHeader = false;
@@ -427,6 +481,10 @@ void ASBeautifier::init(ASSourceIterator* iter)
 	runInIndentContinuation = 0;
 	nonInStatementBrace = 0;
 	objCColonAlignSubsequent = 0;
+	commentLineDeficit = 0;
+	bracesNestingLevel = 0;
+	bracesNestingLevelOfStruct = 0;
+	lambdaStartIndent = 0;
 }
 
 /*
@@ -447,13 +505,13 @@ void ASBeautifier::initVectors()
 	preCommandHeaders->clear();
 	indentableHeaders->clear();
 
-	ASResource::buildHeaders(headers, fileType, true);
-	ASResource::buildNonParenHeaders(nonParenHeaders, fileType, true);
-	ASResource::buildAssignmentOperators(assignmentOperators);
-	ASResource::buildNonAssignmentOperators(nonAssignmentOperators);
-	ASResource::buildPreBlockStatements(preBlockStatements, fileType);
-	ASResource::buildPreCommandHeaders(preCommandHeaders, fileType);
-	ASResource::buildIndentableHeaders(indentableHeaders);
+	ASResource::buildHeaders(headers.get(), fileType, true);
+	ASResource::buildNonParenHeaders(nonParenHeaders.get(), fileType, true);
+	ASResource::buildAssignmentOperators(assignmentOperators.get());
+	ASResource::buildNonAssignmentOperators(nonAssignmentOperators.get(), fileType);
+	ASResource::buildPreBlockStatements(preBlockStatements.get(), fileType);
+	ASResource::buildPreCommandHeaders(preCommandHeaders.get(), fileType);
+	ASResource::buildIndentableHeaders(indentableHeaders.get(), fileType);
 }
 
 /**
@@ -472,6 +530,18 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 	currentHeader = nullptr;
 	lastLineHeader = nullptr;
 	blockCommentNoBeautify = blockCommentNoIndent;
+	// the lambda offset of a line is the one in effect where the line starts,
+	// so lambdas opened or closed within the line do not affect its own indent
+	lambdaStartIndent = 0;
+	if (!lambdaDepthStack->empty())
+	{
+		size_t lambdaLevel = lambdaDepthStack->size();
+		// a line within the parameter list of a lambda belongs to the enclosing context
+		if (lambdaBraceDepthStack->back() == 0 && parenDepth > lambdaParenDepthStack->back())
+			lambdaLevel--;
+		if (lambdaLevel > 0)
+			lambdaStartIndent = (*lambdaDepthStack)[lambdaLevel - 1];
+	}
 	isInClass = false;
 	isInSwitch = false;
 	lineBeginsWithOpenBrace = false;
@@ -484,6 +554,8 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 	lineOpensWithLineComment = false;
 	lineOpensWithComment = false;
 	lineStartsInComment = isInComment;
+	if (!isInComment)
+		commentOpenerColumn = -1;
 	previousLineProbationTab = false;
 	lineOpeningBlocksNum = 0;
 	lineClosingBlocksNum = 0;
@@ -518,8 +590,7 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 		if (trimEnd < line.length())
 			line.erase(trimEnd);
 		// does a brace open the line
-		size_t firstChar = line.find_first_not_of(" \t");
-		if (firstChar != std::string::npos)
+		if (size_t firstChar = line.find_first_not_of(" \t"); firstChar != std::string::npos)
 		{
 			if (line[firstChar] == '{')
 				lineBeginsWithOpenBrace = true;
@@ -532,7 +603,7 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 	else
 	{
 		line = trim(originalLine);
-		if (line.length() > 0)
+		if (!line.empty())
 		{
 			if (line[0] == '{')
 				lineBeginsWithOpenBrace = true;
@@ -540,20 +611,28 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 				lineBeginsWithCloseBrace = true;
 			else if (line[0] == ',')
 				lineBeginsWithComma = true;
-			else if (line.compare(0, 2, "//") == 0)
+			else if (line.compare(0, ASResource::AS_OPEN_LINE_COMMENT.length(), ASResource::AS_OPEN_LINE_COMMENT) == 0)
 				lineIsLineCommentOnly = true;
-			else if (line.compare(0, 2, "/*") == 0)
+			else if (line.compare(0, ASResource::AS_OPEN_COMMENT.length(), ASResource::AS_OPEN_COMMENT) == 0)
 			{
-				if (line.find("*/", 2) != std::string::npos)
+				if (line.find(ASResource::AS_CLOSE_COMMENT, ASResource::AS_CLOSE_COMMENT.length()) != std::string::npos)
+					lineIsCommentOnly = true;
+			}
+			else if (line.compare(0, ASResource::AS_GSC_OPEN_COMMENT.length(), ASResource::AS_GSC_OPEN_COMMENT) == 0)
+			{
+				if (line.find(ASResource::AS_GSC_CLOSE_COMMENT, ASResource::AS_GSC_CLOSE_COMMENT.length()) != std::string::npos)
 					lineIsCommentOnly = true;
 			}
 		}
 
 		isInRunInComment = false;
 		size_t j = line.find_first_not_of(" \t{");
-		if (j != std::string::npos && line.compare(j, 2, "//") == 0)
+		if (   j != std::string::npos
+		        && line.compare(j, ASResource::AS_OPEN_LINE_COMMENT.length(), ASResource::AS_OPEN_LINE_COMMENT) == 0)
 			lineOpensWithLineComment = true;
-		if (j != std::string::npos && line.compare(j, 2, "/*") == 0)
+		if (j != std::string::npos
+		        && (line.compare(j, ASResource::AS_OPEN_COMMENT.length(), ASResource::AS_OPEN_COMMENT) == 0
+		            || line.compare(j, ASResource::AS_GSC_OPEN_COMMENT.length(), ASResource::AS_GSC_OPEN_COMMENT) == 0))
 		{
 			lineOpensWithComment = true;
 			size_t k = line.find_first_not_of(" \t");
@@ -568,8 +647,18 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 	        && line.find("*INDENT-OFF*", 0) != std::string::npos)
 		isIndentModeOff = true;
 
-	if (line.length() == 0)
+	// Handle git conflict markers - treat them as single line comments with no formatting
+	if (isGitConflictMarker(line))
+		return originalLine;
+
+	if (line.empty())
 	{
+		// SF #617: a line after an empty line does not continue a call
+		isPrevLineCode = false;
+		if (shouldPreserveIndent)
+			return "";
+
+
 		if (backslashEndsPrevLine)
 		{
 			backslashEndsPrevLine = false;
@@ -580,17 +669,14 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 			{
 				isInDefineDefinition = false;
 				if (!activeBeautifierStack->empty())
-				{
-					ASBeautifier* defineBeautifier = activeBeautifierStack->back();
 					activeBeautifierStack->pop_back();
-					delete defineBeautifier;
-				}
 			}
 		}
 		if (emptyLineFill && !isInQuoteContinuation)
 		{
 			if (isInIndentablePreprocBlock)
 				return preLineWS(preprocBlockIndent, 0);
+
 			if (!headerStack->empty() || isInEnum || isInStruct)
 				return preLineWS(prevFinalLineIndentCount, prevFinalLineSpaceIndentCount);
 			// must fall thru here
@@ -601,29 +687,42 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 
 	// handle preprocessor commands
 	if (isInIndentablePreprocBlock
-	        && line.length() > 0
+	        && !line.empty()
 	        && line[0] != '#')
 	{
-		std::string indentedLine;
+		if (isIndentModeOff || shouldPreserveIndent)
+			return originalLine;
+
 		if (isInClassHeaderTab || isInClassInitializer)
 		{
 			// parsing is turned off in ASFormatter by indent-off
 			// the originalLine will probably never be returned here
-			indentedLine = preLineWS(prevFinalLineIndentCount, prevFinalLineSpaceIndentCount) + line;
-			return getIndentedLineReturn(indentedLine, originalLine);
+			return preLineWS(prevFinalLineIndentCount, prevFinalLineSpaceIndentCount) + line;
 		}
-		indentedLine = preLineWS(preprocBlockIndent, 0) + line;
-		return getIndentedLineReturn(indentedLine, originalLine);
+		return preLineWS(preprocBlockIndent, 0) + line;
 	}
 
-	if (!isInComment
+	// bug #611: after an #else the lines are parsed by an active worker beautifier,
+	// a comment opened there is not known to this instance,
+	// but a multi-line #define must still be terminated by this instance
+	bool isInActiveComment = isInComment
+	                         || (!isInDefine
+	                             && !isInDefineDefinition
+	                             && activeBeautifierStack != nullptr
+	                             && !activeBeautifierStack->empty()
+	                             && activeBeautifierStack->back()->isInComment);
+
+	if (!isInActiveComment
 	        && !isInQuoteContinuation
-	        && line.length() > 0
+	        && !line.empty()
 	        && ((line[0] == '#' && !isIndentedPreprocessor(line, 0))
 	            || backslashEndsPrevLine))
 	{
 		if (line[0] == '#' && !isInDefine)
 		{
+			// SF #617: a line after a directive does not continue a call,
+			// cleared before the beautifier is cloned for an #if
+			isPrevLineCode = false;
 			std::string preproc = extractPreprocessorStatement(line);
 			processPreprocessor(preproc, line);
 			if (isInIndentablePreprocBlock || isInIndentablePreproc)
@@ -635,7 +734,7 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 					preprocBlockIndent += 1;
 					isInIndentablePreprocBlock = true;
 				}
-				else if (preproc == "else" || preproc == "elif")
+				else if (preproc == "else" || preproc.compare(0, 4, "elif") == 0) // #elif, #elifdef, #elifndef
 				{
 					indentedLine = preLineWS(preprocBlockIndent - 1, 0) + line;
 				}
@@ -648,30 +747,37 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 				}
 				else
 					indentedLine = preLineWS(preprocBlockIndent, 0) + line;
-				return getIndentedLineReturn(indentedLine, originalLine);
+
+				if (isIndentModeOff || shouldPreserveIndent)
+					return originalLine;
+				else
+					return indentedLine;
 			}
-			if (shouldIndentPreprocConditional && preproc.length() > 0)
+			if (shouldIndentPreprocConditional && !preproc.empty())
 			{
+
+				if (isIndentModeOff || shouldPreserveIndent)
+					return originalLine;
+
 				std::string indentedLine;
 				if (preproc.length() >= 2 && preproc.substr(0, 2) == "if") // #if, #ifdef, #ifndef
 				{
-					std::pair<int, int> entry;	// indentCount, spaceIndentCount
-					if (!isInDefine && activeBeautifierStack != nullptr && !activeBeautifierStack->empty())
-						entry = activeBeautifierStack->back()->computePreprocessorIndent();
-					else
-						entry = computePreprocessorIndent();
+					// indentCount, spaceIndentCount
+					std::pair<int, int> entry = (!isInDefine && activeBeautifierStack != nullptr && !activeBeautifierStack->empty())
+					                            ? activeBeautifierStack->back()->computePreprocessorIndent()
+					                            : computePreprocessorIndent();
 					preprocIndentStack->emplace_back(entry);
 					indentedLine = preLineWS(preprocIndentStack->back().first,
 					                         preprocIndentStack->back().second) + line;
-					return getIndentedLineReturn(indentedLine, originalLine);
+					return indentedLine;
 				}
-				if (preproc == "else" || preproc == "elif")
+				if (preproc == "else" || preproc.compare(0, 4, "elif") == 0) // #elif, #elifdef, #elifndef
 				{
 					if (!preprocIndentStack->empty())	// if no entry don't indent
 					{
 						indentedLine = preLineWS(preprocIndentStack->back().first,
 						                         preprocIndentStack->back().second) + line;
-						return getIndentedLineReturn(indentedLine, originalLine);
+						return indentedLine;
 					}
 				}
 				else if (preproc == "endif")
@@ -681,15 +787,16 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 						indentedLine = preLineWS(preprocIndentStack->back().first,
 						                         preprocIndentStack->back().second) + line;
 						preprocIndentStack->pop_back();
-						return getIndentedLineReturn(indentedLine, originalLine);
+						return indentedLine;
 					}
 				}
 			}
 		}
 
 		// check if the last char is a backslash
-		if (line.length() > 0)
+		if (!line.empty())
 			backslashEndsPrevLine = (line[line.length() - 1] == '\\');
+
 		// comments within the definition line can be continued without the backslash
 		if (isInPreprocessorUnterminatedComment(line))
 			backslashEndsPrevLine = true;
@@ -701,14 +808,13 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 		{
 			isInDefineDefinition = false;
 			// this could happen with invalid input
-			if (activeBeautifierStack->empty())
+			if (activeBeautifierStack->empty() || isIndentModeOff || shouldPreserveIndent)
 				return originalLine;
-			ASBeautifier* defineBeautifier = activeBeautifierStack->back();
+			std::unique_ptr<ASBeautifier> defineBeautifier = std::move(activeBeautifierStack->back());
 			activeBeautifierStack->pop_back();
 
 			std::string indentedLine = defineBeautifier->beautify(line);
-			delete defineBeautifier;
-			return getIndentedLineReturn(indentedLine, originalLine);
+			return indentedLine;
 		}
 
 		// unless this is a multi-line #define, return this precompiler line as is.
@@ -725,6 +831,7 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 		activeBeautifierStack->back()->runInIndentContinuation = runInIndentContinuation;
 		activeBeautifierStack->back()->nonInStatementBrace = nonInStatementBrace;
 		activeBeautifierStack->back()->objCColonAlignSubsequent = objCColonAlignSubsequent;
+		activeBeautifierStack->back()->commentLineDeficit = commentLineDeficit;
 		activeBeautifierStack->back()->lineCommentNoBeautify = lineCommentNoBeautify;
 		activeBeautifierStack->back()->isElseHeaderIndent = isElseHeaderIndent;
 		activeBeautifierStack->back()->isCaseHeaderCommentIndent = isCaseHeaderCommentIndent;
@@ -736,7 +843,14 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 		activeBeautifierStack->back()->isInIndentableStruct = isInIndentableStruct;
 		activeBeautifierStack->back()->isInIndentablePreproc = isInIndentablePreproc;
 		// must return originalLine not the trimmed line
-		return activeBeautifierStack->back()->beautify(originalLine);
+		ASBeautifier* activeBeautifier = activeBeautifierStack->back().get();
+		std::string beautifiedLine = activeBeautifier->beautify(originalLine);
+		// the line was indented by the worker beautifier
+		blockCommentNoBeautify = activeBeautifier->blockCommentNoBeautify;
+		// bug #614: an *INDENT-ON* comment parsed by the worker beautifier must
+		// also end the indent-off mode of this instance, which was set by *INDENT-OFF*
+		isIndentModeOff = activeBeautifier->isIndentModeOff;
+		return beautifiedLine;
 	}
 
 	// Flag an indented header in case this line is a one-line block.
@@ -744,17 +858,54 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 	bool isInExtraHeaderIndent = false;
 	if (!headerStack->empty()
 	        && lineBeginsWithOpenBrace
-	        && (headerStack->back() != &AS_OPEN_BRACE
+	        && (headerStack->back() != &ASResource::AS_OPEN_BRACE
 	            || probationHeader != nullptr))
 		isInExtraHeaderIndent = true;
 
+	// SF #593: a line closing statement parens (e.g. a macro argument) drops the headers
+	// of an unterminated statement within them before its indent is computed
+	if (activeStmtParenDepth() > 0 && parenDepth == stmtParenDepth
+	        && !line.empty() && line[0] == ')'
+	        && !lineStartsInComment)
+	{
+		while (headerStack->size() > stmtParenHeaderBase
+		        && headerStack->back() != &ASResource::AS_OPEN_BRACE)
+			headerStack->pop_back();
+		isInConditional = false;
+	}
+
 	size_t iPrelim = headerStack->size();
+
+	// must be checked before the line is parsed
+	bool isDeclarationContinuation = isDeclarationContinuationLine(line);
+	bool isSwitchUsing = isUsingBeforeFirstCase(line);
+	bool isCallContinuation = isCallContinuationLine(line);
+	// SF #617: the line begins within a continued template argument list
+	bool lineStartsInTemplateArgs = !templateArgIndents.empty();
+	isTemplateArgLineRegistered = false;
 
 	// calculate preliminary indentation based on headerStack and data from past lines
 	computePreliminaryIndentation();
+	// SF #82: the indent is added before parsing, so the line's parens align with it
+	if (isCallContinuation)
+		spaceIndentCount += indentLength;
+	const int prelimSpaceIndentCount = spaceIndentCount;
+
+	// SF #617: 'extern "C"' ending a line opens a block only if the '{' follows
+	if (isInExternCHeader && !line.empty() && line[0] != '{'
+	        && !lineIsLineCommentOnly && !lineIsCommentOnly)
+		isInExternCHeader = false;
 
 	// parse characters in the current line.
 	parseCurrentLine(line);
+	if (!lineIsLineCommentOnly && !lineIsCommentOnly)
+		isPrevLineCode = true;
+
+	// a comment between comma first initializers is aligned with the commas (bug #330)
+	if ((isInClassInitializer || isInClassHeaderTab)
+	        && (lineIsLineCommentOnly || lineIsCommentOnly)
+	        && prevLineBeginsWithComma)
+		spaceIndentCount = 0;
 
 	for (auto it = squeezeWSStack.rbegin(); it != squeezeWSStack.rend(); ++it)
 	{
@@ -765,6 +916,13 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 	// handle special cases of indentation
 	adjustParsedLineIndentation(iPrelim, isInExtraHeaderIndent);
 
+	if (isDeclarationContinuation)
+		++indentCount;
+
+	// 'using enum X;' before the first case is unindented like a case label
+	if (isSwitchUsing && indentCount > 0)
+		--indentCount;
+
 	if (isInObjCMethodDefinition)
 		adjustObjCMethodDefinitionIndentation(line);
 
@@ -773,7 +931,7 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 
 	if (isInDefine)
 	{
-		if (line.length() > 0 && line[0] == '#')
+		if (!line.empty() && line[0] == '#')
 		{
 			// the 'define' does not have to be attached to the '#'
 			std::string preproc = trim(line.substr(1));
@@ -788,28 +946,86 @@ std::string ASBeautifier::beautify(const std::string& originalLine)
 				{
 					defineIndentCount = indentCount - 1;
 					--indentCount;
+					// logIndent(1);
 				}
 			}
 		}
 
 		indentCount -= defineIndentCount;
+		// logIndent(2);
 	}
 
-	if (indentCount < 0)
-		indentCount = 0;
+	indentCount = std::max(0, indentCount);
 
-	if (lineCommentNoBeautify || blockCommentNoBeautify || isInQuoteContinuation)
+	// SF #617: the alignment of a continued template argument list is relative to the
+	// indent level of the line opening it, a level added by a class header is not used
+	if (lineStartsInTemplateArgs)
+		indentCount = templateArgIndentCount;
+	if (isTemplateArgLineRegistered)
+		templateArgIndentCount = indentCount;
+
+	if (lineCommentNoBeautify || blockCommentNoBeautify || isInQuoteContinuation){
 		indentCount = spaceIndentCount = 0;
+		// logIndent(4);
+	}
+
+	// a string literal ending the line may be continued by a literal on the next line (bug #172):
+	// align it with the first literal of a statement's first line or with a continued literal,
+	// any other continuation line keeps the regular continuation indent (bug #587),
+	// a quote ending a line comment is no string literal (bug #613)
+	quoteContinuationIndent = 0;
+	if (isCStyle()
+	        && !isInDefine
+	        && !isInComment
+	        && !lineEndsInLineComment
+	        && !isInQuote
+	        && !isInMultiLineString
+	        && parenDepth == 0
+	        && !line.empty()
+	        && line.back() == '"')
+	{
+		if (line[0] == '"')
+			quoteContinuationIndent = spaceIndentCount;
+		else if (prelimSpaceIndentCount == 0)
+			quoteContinuationIndent = spaceIndentCount + static_cast<int>(line.find('"'));
+	}
 
 	// finally, insert indentations into beginning of line
-	std::string indentedLine = preLineWS(indentCount, spaceIndentCount) + line;
-	indentedLine = getIndentedLineReturn(indentedLine, originalLine);
 
+	std::string indentedLine;
+	if (isIndentModeOff || shouldPreserveIndent)
+		indentedLine = originalLine;
+	else
+	{
+		std::string lineWS = preLineWS(indentCount, spaceIndentCount);
+		// a block comment continuation line keeps its offset to the comment opener,
+		// which need not start at the block indent (e.g. after a brace), a line
+		// starting left of the opener keeps its distance to it (bug #611)
+		if (lineStartsInComment && commentOpenerColumn >= 0 && !blockCommentNoBeautify)
+		{
+			int lineColumn = std::max(commentOpenerColumn - commentLineDeficit, 0);
+			if (lineColumn != getWhitespaceWidth(lineWS))
+				lineWS = preLineWS(lineColumn / indentLength,
+				                   lineColumn % indentLength - lambdaStartIndent);
+		}
+		indentedLine = lineWS + line;
+
+		// remember the column of a block comment opened by this line
+		if (isInComment && !lineStartsInComment && lineOpensWithComment && !blockCommentNoIndent)
+		{
+			size_t opener = indentedLine.find_first_not_of(" \t{");
+			if (opener != std::string::npos)
+				commentOpenerColumn = getWhitespaceWidth(indentedLine.substr(0, opener));
+		}
+	}
 	prevFinalLineSpaceIndentCount = spaceIndentCount;
 	prevFinalLineIndentCount = indentCount;
 
 	if (lastLineHeader != nullptr)
 		previousLastLineHeader = lastLineHeader;
+
+	if (!lineIsLineCommentOnly && !lineIsCommentOnly)
+		prevLineBeginsWithComma = lineBeginsWithComma;
 
 	if ((lineIsLineCommentOnly || lineIsCommentOnly)
 	        && line.find("*INDENT-ON*", 0) != std::string::npos)
@@ -856,6 +1072,14 @@ void ASBeautifier::setObjCStyle()
 void ASBeautifier::setSharpStyle()
 {
 	fileType = SHARP_TYPE;
+}
+
+/**
+ * set indentation style to GSC.
+ */
+void ASBeautifier::setGSCStyle()
+{
+	fileType = GSC_TYPE;
 }
 
 /**
@@ -909,6 +1133,11 @@ void ASBeautifier::setSpaceIndentation(int length)
 {
 	indentString = std::string(length, ' ');
 	indentLength = length;
+}
+
+void ASBeautifier::setPreserveIndent(bool state)
+{
+	shouldPreserveIndent = state;
 }
 
 /**
@@ -1034,6 +1263,18 @@ void ASBeautifier::setSwitchIndent(bool state)
 }
 
 /**
+ * set the no-indent-if-after-else option. If true, an 'if' statement
+ * that follows an 'else' (when break-elseifs is active) will not
+ * receive the extra indentation normally applied to a broken else-if.
+ *
+ * @param   state             state of option.
+ */
+void ASBeautifier::setNoIndentIfAfterElseMode(bool state)
+{
+	noIndentIfAfterElse = state;
+}
+
+/**
  * set the state of the case indentation option. If true, lines of 'case'
  * statements will be indented one additional indent.
  *
@@ -1054,6 +1295,18 @@ void ASBeautifier::setCaseIndent(bool state)
 void ASBeautifier::setNamespaceIndent(bool state)
 {
 	namespaceIndent = state;
+}
+
+/**
+ * set the state of the extern "C" indentation option (SF #162).
+ * If true, blocks of 'extern "C"' statements will be indented one
+ * additional indent. Otherwise, NO indentation will be added.
+ *
+ * @param   state             state of option.
+ */
+void ASBeautifier::setExternCIndent(bool state)
+{
+	externCIndent = state;
 }
 
 /**
@@ -1124,6 +1377,18 @@ void ASBeautifier::setSqueezeWhitespace(bool state)
 {
 	squeezeWhitespace = state;
 }
+
+/**
+ * set the state of the preserve whitespace option. If true,
+ * original whitespace will be kept near comma operators
+ *
+ * @param   state             state of option.
+ */
+void ASBeautifier::setPreserveWhitespace(bool state)
+{
+	preserveWhitespace = state;
+}
+
 
 /**
  * set the state of the lambda indentation option. If true,
@@ -1225,6 +1490,17 @@ bool ASBeautifier::getNamespaceIndent() const
 }
 
 /**
+* Get the state of the extern "C" indentation option. If true, blocks
+* of the 'extern "C"' statement will be indented one additional indent.
+*
+* @return   state of externCIndent option.
+*/
+bool ASBeautifier::getExternCIndent() const
+{
+	return externCIndent;
+}
+
+/**
  * Get the state of the class indentation option. If true, blocks of
  * the 'class' statement will be indented one additional indent.
  *
@@ -1303,15 +1579,87 @@ int ASBeautifier::getTabLength() const
 	return tabLength;
 }
 
-const std::string& ASBeautifier::getIndentedLineReturn(const std::string& newLine, const std::string& originalLine) const
+int ASBeautifier::getMinConditionalIndent() const
 {
-	if (isIndentModeOff)
-		return originalLine;
-	return newLine;
+	return minConditionalIndent;
 }
 
-std::string ASBeautifier::preLineWS(int lineIndentCount, int lineSpaceIndentCount) const
+int ASBeautifier::getIndentCount() const
 {
+	return indentCount;
+}
+
+int ASBeautifier::getSpaceIndentCount() const
+{
+	return spaceIndentCount;
+}
+
+int ASBeautifier::getPrevFinalLineIndentCount() const
+{
+	return prevFinalLineIndentCount;
+}
+
+int ASBeautifier::getPrevFinalLineSpaceIndentCount() const
+{
+	return prevFinalLineSpaceIndentCount;
+}
+
+/**
+ * Get the continuation indent the next beautified line will start with,
+ * e.g. the alignment to an open paren of a previous line.
+ *
+ * @return   the pending continuation indent, or -1 if there is none.
+ */
+int ASBeautifier::getPendingContinuationIndent() const
+{
+	if (continuationIndentStack->empty())
+		return -1;
+	return continuationIndentStack->back();
+}
+
+/**
+ * remove the innermost entry of the lambda capture stacks.
+ */
+void ASBeautifier::popLambda()
+{
+	lambdaDepthStack->pop_back();
+	lambdaParenDepthStack->pop_back();
+	lambdaBraceDepthStack->pop_back();
+}
+
+/**
+ * check if the current line is within a non in-statement array.
+ * isNonInStatementArray remains set within a lambda body like 'f([&]\n{'
+ * whose brace was treated as an array brace, but the body contains statements.
+ */
+bool ASBeautifier::isInNonInStatementArray() const
+{
+	return isNonInStatementArray && !lambdaBodyStateStack->back();
+}
+
+/**
+ * get the display width of leading whitespace, tabs are expanded to the tab length.
+ */
+int ASBeautifier::getWhitespaceWidth(std::string_view ws) const
+{
+	int tabWidth = tabLength > 0 ? tabLength : indentLength;
+	int width = 0;
+	for (char ch : ws)
+	{
+		if (ch == '\t')
+			width += tabWidth - (width % tabWidth);
+		else
+			++width;
+	}
+	return width;
+}
+
+std::string ASBeautifier::preLineWS(int lineIndentCount, int lineSpaceIndentCount)
+{
+	// within a lambda body indented by --indent-lambda the continuation indent
+	// of the line is relative to the lambda column
+	lineSpaceIndentCount += lambdaStartIndent;
+
 	if (shouldForceTabIndentation)
 	{
 		if (tabLength != indentLength)
@@ -1329,7 +1677,9 @@ std::string ASBeautifier::preLineWS(int lineIndentCount, int lineSpaceIndentCoun
 		}
 	}
 
+
 	std::string ws;
+
 	for (int i = 0; i < lineIndentCount; i++)
 		ws += indentString;
 	while ((lineSpaceIndentCount--) > 0)
@@ -1340,9 +1690,10 @@ std::string ASBeautifier::preLineWS(int lineIndentCount, int lineSpaceIndentCoun
 /**
  * register a continuation indent.
  */
-void ASBeautifier::registerContinuationIndent(const std::string& line, int i, int spaceIndentCount_,
+void ASBeautifier::registerContinuationIndent(std::string_view line, int i, int spaceIndentCount_,
                                               int tabIncrementIn, int minIndent, bool updateParenStack)
 {
+	//return; //todo 585
 	assert(i >= -1);
 	int remainingCharNum = line.length() - i;
 	int nextNonWSChar = getNextProgramCharDistance(line, i);
@@ -1352,14 +1703,32 @@ void ASBeautifier::registerContinuationIndent(const std::string& line, int i, in
 	if (nextNonWSChar == remainingCharNum || shouldIndentAfterParen)
 	{
 		int previousIndent = spaceIndentCount_;
+
 		if (!continuationIndentStack->empty())
 			previousIndent = continuationIndentStack->back();
+
 		int currIndent = continuationIndent * indentLength + previousIndent;
+
+
+		// GL29 / GL45
+		if (shouldIndentAfterParen)
+		{
+			size_t countOpenParen = std::count_if( line.begin(), line.end(), []( char c ) {return c == '(';});
+			size_t countCloseParen = std::count_if( line.begin(), line.end(), []( char c ) {return c == ')';});
+
+			if (countOpenParen > 1 && countOpenParen > countCloseParen)
+				currIndent = indentLength;
+		}
+
 		if (currIndent > maxContinuationIndent && line[i] != '{')
 			currIndent = indentLength * 2 + spaceIndentCount_;
+
 		continuationIndentStack->emplace_back(currIndent);
 		if (updateParenStack)
+		{
 			parenIndentStack->emplace_back(previousIndent);
+		}
+
 		return;
 	}
 
@@ -1369,6 +1738,11 @@ void ASBeautifier::registerContinuationIndent(const std::string& line, int i, in
 		if (parenIndentStack->back() < 0)
 			parenIndentStack->back() = 0;
 	}
+
+	// align with a comment following the opener, not with the code after it (bug #330)
+	size_t firstChar = line.find_first_not_of(" \t", i + 1);
+	if (firstChar != std::string_view::npos)
+		nextNonWSChar = static_cast<int>(firstChar) - i;
 
 	int tabIncrement = tabIncrementIn;
 
@@ -1389,19 +1763,29 @@ void ASBeautifier::registerContinuationIndent(const std::string& line, int i, in
 		continuationIndentCount = minIndent + spaceIndentCount_;
 
 	// this is not done for an in-statement array
-	int multiplier = isInAssignment ? 1 : 2; // GH16 - no multiply in assignments
-	if (continuationIndentCount > maxContinuationIndent
-	        && !(prevNonLegalCh == '=' && currentNonLegalCh == '{'))
-		continuationIndentCount = indentLength * multiplier + spaceIndentCount_;
+	int multiplier = isInAssignment ? 1 : 2; // GL16 - no multiply in assignments
 
-	if (!continuationIndentStack->empty()
-	        && continuationIndentCount < continuationIndentStack->back())
+	// when capped by max-continuation-indent, don't let the stack promote
+	// the value back up (e.g. to a prior '.' operator's column on the same line)
+	bool reducedToMax = false;
+
+	if (continuationIndentCount > maxContinuationIndent
+		&& !(prevNonLegalCh == '=' && currentNonLegalCh == '{')){
+		continuationIndentCount = indentLength * multiplier + spaceIndentCount_;
+			reducedToMax = true;
+	}
+
+	if (!reducedToMax && !continuationIndentStack->empty()
+		&& continuationIndentCount < continuationIndentStack->back()){
 		continuationIndentCount = continuationIndentStack->back();
+
+	}
 
 	// the block opener is not indented for a NonInStatementArray
 	if ((isNonInStatementArray && i >= 0 && line[i] == '{')
-	        && !isInEnum && !isInStruct && !braceBlockStateStack->empty() && braceBlockStateStack->back())
+		&& !isInEnum && !isInStruct && !braceBlockStateStack->empty() && braceBlockStateStack->back()){
 		continuationIndentCount = 0;
+	}
 
 	continuationIndentStack->emplace_back(continuationIndentCount);
 }
@@ -1409,17 +1793,15 @@ void ASBeautifier::registerContinuationIndent(const std::string& line, int i, in
 /**
 * Register a continuation indent for a class header or a class initializer colon.
 */
-void ASBeautifier::registerContinuationIndentColon(const std::string& line, int i, int tabIncrementIn)
+void ASBeautifier::registerContinuationIndentColon(std::string_view line, int i, int tabIncrementIn)
 {
 	assert(line[i] == ':');
 	assert(isInClassInitializer || isInClassHeaderTab);
 
 	// register indent at first word after the colon
-	size_t firstChar = line.find_first_not_of(" \t");
-	if (firstChar == (size_t) i)		// firstChar is ':'
+	if (size_t firstChar = line.find_first_not_of(" \t"); firstChar == (size_t) i)		// firstChar is ':'
 	{
-		size_t firstWord = line.find_first_not_of(" \t", firstChar + 1);
-		if (firstWord != std::string::npos)
+		if (size_t firstWord = line.find_first_not_of(" \t", firstChar + 1); firstWord != std::string::npos)
 		{
 			int continuationIndentCount = firstWord + spaceIndentCount + tabIncrementIn;
 			continuationIndentStack->emplace_back(continuationIndentCount);
@@ -1439,10 +1821,10 @@ std::pair<int, int> ASBeautifier::computePreprocessorIndent()
 	std::pair<int, int> entry(indentCount, spaceIndentCount);
 	if (!headerStack->empty()
 	        && entry.first > 0
-	        && (headerStack->back() == &AS_IF
-	            || headerStack->back() == &AS_ELSE
-	            || headerStack->back() == &AS_FOR
-	            || headerStack->back() == &AS_WHILE))
+	        && (headerStack->back() == &ASResource::AS_IF
+	            || headerStack->back() == &ASResource::AS_ELSE
+	            || headerStack->back() == &ASResource::AS_FOR
+	            || headerStack->back() == &ASResource::AS_WHILE))
 		--entry.first;
 	return entry;
 }
@@ -1451,7 +1833,7 @@ std::pair<int, int> ASBeautifier::computePreprocessorIndent()
  * get distance to the next non-white space, non-comment character in the line.
  * if no such character exists, return the length remaining to the end of the line.
  */
-int ASBeautifier::getNextProgramCharDistance(const std::string& line, int i) const
+int ASBeautifier::getNextProgramCharDistance(std::string_view line, int i) const
 {
 	bool inComment = false;
 	int  remainingCharNum = line.length() - i;
@@ -1463,20 +1845,26 @@ int ASBeautifier::getNextProgramCharDistance(const std::string& line, int i) con
 		ch = line[i + charDistance];
 		if (inComment)
 		{
-			if (line.compare(i + charDistance, 2, "*/") == 0)
+			if (line.compare(i + charDistance, ASResource::AS_CLOSE_COMMENT.length(), ASResource::AS_CLOSE_COMMENT) == 0
+			        || line.compare(i + charDistance, ASResource::AS_GSC_CLOSE_COMMENT.length(), ASResource::AS_GSC_CLOSE_COMMENT) == 0)
 			{
 				charDistance++;
 				inComment = false;
 			}
 			continue;
 		}
-		if (isWhiteSpace(ch))
+		if (std::isblank(ch))
 			continue;
+		// SF #593: the line continuation of a macro ends the line
+		if (ch == '\\' && isInDefine
+		        && line.find_first_not_of(" \t", i + charDistance + 1) == std::string_view::npos)
+			return remainingCharNum;
 		if (ch == '/')
 		{
-			if (line.compare(i + charDistance, 2, "//") == 0)
+			if (line.compare(i + charDistance, ASResource::AS_OPEN_LINE_COMMENT.length(), ASResource::AS_OPEN_LINE_COMMENT) == 0)
 				return remainingCharNum;
-			if (line.compare(i + charDistance, 2, "/*") == 0)
+			if (line.compare(i + charDistance, ASResource::AS_OPEN_COMMENT.length(), ASResource::AS_OPEN_COMMENT) == 0
+			        || line.compare(i + charDistance, ASResource::AS_GSC_OPEN_COMMENT.length(), ASResource::AS_GSC_OPEN_COMMENT) == 0)
 			{
 				charDistance++;
 				inComment = true;
@@ -1492,17 +1880,17 @@ int ASBeautifier::getNextProgramCharDistance(const std::string& line, int i) con
 /**
  * find the index number of a std::string element in a container of std::strings
  *
- * @return              the index number of element in the container. -1 if element not found.
+ * @return              the index number of element in the container. std::nullopt if element not found.
  * @param container     a vector of std::strings.
  * @param element       the element to find .
  */
-int ASBeautifier::indexOf(const std::vector<const std::string*>& container, const std::string* element) const
+std::optional<int> ASBeautifier::indexOf(const std::vector<const std::string*>& container, const std::string* element) const
 {
 	std::vector<const std::string*>::const_iterator where;
 
 	where = find(container.begin(), container.end(), element);
 	if (where == container.end())
-		return -1;
+		return std::nullopt;
 	return (int) (where - container.begin());
 }
 
@@ -1524,15 +1912,15 @@ int ASBeautifier::convertTabToSpaces(int i, int tabIncrementIn) const
  * @return          the trimmed line.
  * @param str       the line to trim.
  */
-std::string ASBeautifier::trim(const std::string& str) const
+std::string ASBeautifier::trim(std::string_view str) const
 {
 	int start = 0;
 	int end = str.length() - 1;
 
-	while (start < end && isWhiteSpace(str[start]))
+	while (start < end && std::isblank(str[start]))
 		start++;
 
-	while (start <= end && isWhiteSpace(str[end]))
+	while (start <= end && std::isblank(str[end]))
 		end--;
 
 	// don't trim if it ends in a continuation
@@ -1549,147 +1937,39 @@ std::string ASBeautifier::trim(const std::string& str) const
  * @return          the trimmed line.
  * @param str       the line to trim.
  */
-std::string ASBeautifier::rtrim(const std::string& str) const
+std::string ASBeautifier::rtrim(std::string_view str) const
 {
 	size_t len = str.length();
 	size_t end = str.find_last_not_of(" \t");
 	if (end == std::string::npos
 	        || end == len - 1)
-		return str;
-	std::string returnStr(str, 0, end + 1);
-	return returnStr;
+		return std::string(str);
+	return std::string(str.substr(0, end + 1));
 }
 
 /**
  * Copy tempStacks for the copy constructor.
  * The value of the vectors must also be copied.
  */
-std::vector<std::vector<const std::string*>*>* ASBeautifier::copyTempStacks(const ASBeautifier& other) const
+std::unique_ptr<std::vector<std::unique_ptr<std::vector<const std::string*>>>> ASBeautifier::copyTempStacks(const ASBeautifier& other) const
 {
-	std::vector<std::vector<const std::string*>*>* tempStacksNew = new std::vector<std::vector<const std::string*>*>;
-	std::vector<std::vector<const std::string*>*>::iterator iter;
-	for (iter = other.tempStacks->begin();
-	        iter != other.tempStacks->end();
-	        ++iter)
-	{
-		std::vector<const std::string*>* newVec = new std::vector<const std::string*>;
-		*newVec = **iter;
-		tempStacksNew->emplace_back(newVec);
-	}
+	auto tempStacksNew = std::make_unique<std::vector<std::unique_ptr<std::vector<const std::string*>>>>();
+	for (const auto& stack : *other.tempStacks)
+		tempStacksNew->emplace_back(std::make_unique<std::vector<const std::string*>>(*stack));
 	return tempStacksNew;
 }
 
 /**
- * delete a member vectors to eliminate memory leak reporting
- */
-void ASBeautifier::deleteBeautifierVectors()
-{
-	beautifierFileType = INVALID_TYPE;		// reset to an invalid type
-	delete headers;
-	delete nonParenHeaders;
-	delete preBlockStatements;
-	delete preCommandHeaders;
-	delete assignmentOperators;
-	delete nonAssignmentOperators;
-	delete indentableHeaders;
-}
-
-/**
- * delete a vector object
- * T is the type of vector
- * used for all vectors except tempStacks
- */
-template<typename T>
-void ASBeautifier::deleteContainer(T& container)
-{
-	if (container != nullptr)
-	{
-		container->clear();
-		delete (container);
-		container = nullptr;
-	}
-}
-
-/**
- * Delete the ASBeautifier vector object.
- * This is a vector of pointers to ASBeautifier objects allocated with the 'new' operator.
- * Therefore the ASBeautifier objects have to be deleted in addition to the
- * ASBeautifier pointer entries.
- */
-void ASBeautifier::deleteBeautifierContainer(std::vector<ASBeautifier*>*& container)
-{
-	if (container != nullptr)
-	{
-		std::vector<ASBeautifier*>::iterator iter = container->begin();
-		while (iter < container->end())
-		{
-			delete *iter;
-			++iter;
-		}
-		container->clear();
-		delete (container);
-		container = nullptr;
-	}
-}
-
-/**
- * Delete the tempStacks vector object.
- * The tempStacks is a vector of pointers to std::strings allocated with the 'new' operator.
- * Therefore the std::strings have to be deleted in addition to the tempStacks entries.
- */
-void ASBeautifier::deleteTempStacksContainer(std::vector<std::vector<const std::string*>*>*& container)
-{
-	if (container != nullptr)
-	{
-		std::vector<std::vector<const std::string*>*>::iterator iter = container->begin();
-		while (iter < container->end())
-		{
-			delete *iter;
-			++iter;
-		}
-		container->clear();
-		delete (container);
-		container = nullptr;
-	}
-}
-
-/**
- * initialize a vector object
- * T is the type of vector used for all vectors
- */
-template<typename T>
-void ASBeautifier::initContainer(T& container, T value)
-{
-	// since the ASFormatter object is never deleted,
-	// the existing vectors must be deleted before creating new ones
-	if (container != nullptr)
-		deleteContainer(container);
-	container = value;
-}
-
-/**
- * Initialize the tempStacks vector object.
- * The tempStacks is a vector of pointers to std::strings allocated with the 'new' operator.
- * Any residual entries are deleted before the vector is initialized.
- */
-void ASBeautifier::initTempStacksContainer(std::vector<std::vector<const std::string*>*>*& container,
-                                           std::vector<std::vector<const std::string*>*>* value)
-{
-	if (container != nullptr)
-		deleteTempStacksContainer(container);
-	container = value;
-}
-
-/**
- * Determine if an assignment statement ends with a comma
+ * Determine if an assignment statement (index at '=') or a
+ *     method call (index at '.') ends with a comma
  *     that is not in a function argument. It ends with a
  *     comma if a comma is the last char on the line.
  *
  * @return  true if line ends with a comma, otherwise false.
  */
-bool ASBeautifier::statementEndsWithComma(const std::string& line, int index) const
+bool ASBeautifier::statementEndsWithComma(std::string_view line, int index) const
 {
-	assert(line[index] == '=');
+	assert(line[index] == '=' || line[index] == '.');
 
 	bool isInComment_ = false;
 	bool isInQuote_ = false;
@@ -1697,6 +1977,7 @@ bool ASBeautifier::statementEndsWithComma(const std::string& line, int index) co
 	size_t lineLength = line.length();
 	size_t i = 0;
 	char quoteChar_ = ' ';
+	char lastCodeCh = ' ';	// last char outside of comments (SF #612)
 
 	for (i = index + 1; i < lineLength; ++i)
 	{
@@ -1704,7 +1985,7 @@ bool ASBeautifier::statementEndsWithComma(const std::string& line, int index) co
 
 		if (isInComment_)
 		{
-			if (line.compare(i, 2, "*/") == 0)
+			if (line.compare(i, ASResource::AS_CLOSE_COMMENT.length(), ASResource::AS_CLOSE_COMMENT) == 0)
 			{
 				isInComment_ = false;
 				++i;
@@ -1714,12 +1995,17 @@ bool ASBeautifier::statementEndsWithComma(const std::string& line, int index) co
 
 		if (ch == '\\')
 		{
+			// SF #617: the line continuation of a macro is no code char
+			if (isInDefine && line.find_first_not_of(" \t", i + 1) == std::string_view::npos)
+				break;
+			lastCodeCh = ch;
 			++i;
 			continue;
 		}
 
 		if (isInQuote_)
 		{
+			lastCodeCh = quoteChar_;
 			if (ch == quoteChar_)
 				isInQuote_ = false;
 			continue;
@@ -1728,15 +2014,17 @@ bool ASBeautifier::statementEndsWithComma(const std::string& line, int index) co
 		if (ch == '"'
 		        || (ch == '\'' && !isDigitSeparator(line, i)))
 		{
+			lastCodeCh = ch;
 			isInQuote_ = true;
 			quoteChar_ = ch;
 			continue;
 		}
 
-		if (line.compare(i, 2, "//") == 0)
+		if (line.compare(i, ASResource::AS_OPEN_LINE_COMMENT.length(), ASResource::AS_OPEN_LINE_COMMENT) == 0)
 			break;
 
-		if (line.compare(i, 2, "/*") == 0)
+		if (line.compare(i, ASResource::AS_OPEN_COMMENT.length(), ASResource::AS_OPEN_COMMENT) == 0
+		        || line.compare(i, ASResource::AS_GSC_OPEN_COMMENT.length(), ASResource::AS_GSC_OPEN_COMMENT) == 0)
 		{
 			if (isLineEndComment(line, i))
 				break;
@@ -1744,6 +2032,9 @@ bool ASBeautifier::statementEndsWithComma(const std::string& line, int index) co
 			++i;
 			continue;
 		}
+
+		if (!std::isblank(static_cast<unsigned char>(ch)))
+			lastCodeCh = ch;
 
 		if (ch == '(')
 			parenCount++;
@@ -1755,12 +2046,93 @@ bool ASBeautifier::statementEndsWithComma(const std::string& line, int index) co
 	        || parenCount > 0)
 		return false;
 
-	size_t lastChar = line.find_last_not_of(" \t", i - 1);
+	return lastCodeCh == ',';
+}
 
-	if (lastChar == std::string::npos || line[lastChar] != ',')
+/**
+ * Determine if the assignment at index is a designated initializer
+ *     like '.member = value' that begins the line.
+ *
+ * @return  true if it is a designated initializer, otherwise false.
+ */
+bool ASBeautifier::isDesignatedInitializer(std::string_view line, size_t index) const
+{
+	assert(line[index] == '=');
+
+	size_t dotPos = line.find_first_not_of(" \t");
+	if (dotPos == std::string::npos || dotPos >= index || line[dotPos] != '.')
 		return false;
 
-	return true;
+	size_t nameStart = dotPos + 1;
+	if (nameStart >= index || !isLegalNameChar(line[nameStart]) || isDigit(line[nameStart]))
+		return false;
+
+	size_t nameEnd = nameStart;
+	while (nameEnd < index && isLegalNameChar(line[nameEnd]))
+		++nameEnd;
+
+	size_t nextChar = line.find_first_not_of(" \t", nameEnd);
+	return nextChar == index;
+}
+
+/**
+ * Determine if the line text before the assignment operator at index
+ *     (starting at start) is only an assignment target like 'a.b()->c[i]' (SF #612).
+ *     Parenthesized and bracketed contents are bypassed.
+ *
+ * @return  true if no other operator precedes the assignment, otherwise false.
+ */
+bool ASBeautifier::isAssignmentTargetOnly(std::string_view line, size_t index, size_t start) const
+{
+	int depth = 0;
+	char quoteChar_ = ' ';
+	bool haveTarget = false;
+
+	for (size_t i = start; i < index; ++i)
+	{
+		char ch = line[i];
+
+		if (quoteChar_ != ' ')
+		{
+			if (ch == '\\')
+				++i;
+			else if (ch == quoteChar_)
+				quoteChar_ = ' ';
+			continue;
+		}
+		if (ch == '"' || (ch == '\'' && !isDigitSeparator(line, i)))
+		{
+			quoteChar_ = ch;
+			continue;
+		}
+		if (ch == '(' || ch == '[')
+		{
+			++depth;
+			continue;
+		}
+		if (ch == ')' || ch == ']')
+		{
+			if (--depth < 0)
+				return false;
+			continue;
+		}
+		if (depth > 0 || std::isblank(static_cast<unsigned char>(ch)))
+			continue;
+		if (isLegalNameChar(ch))
+		{
+			haveTarget = true;
+			continue;
+		}
+		if (i + 1 < index
+		        && ((ch == '-' && line[i + 1] == '>')
+		            || (ch == ':' && line[i + 1] == ':')))
+		{
+			++i;
+			continue;
+		}
+		return false;
+	}
+	return haveTarget && depth == 0 && quoteChar_ == ' ';
 }
 
 /**
@@ -1768,12 +2140,15 @@ bool ASBeautifier::statementEndsWithComma(const std::string& line, int index) co
  *
  * @return     is before a line-end comment.
  */
-bool ASBeautifier::isLineEndComment(const std::string& line, int startPos) const
+bool ASBeautifier::isLineEndComment(std::string_view line, int startPos) const
 {
-	assert(line.compare(startPos, 2, "/*") == 0);
+	assert(line.compare(startPos, ASResource::AS_OPEN_COMMENT.length(), ASResource::AS_OPEN_COMMENT) == 0
+	       || line.compare(startPos, ASResource::AS_GSC_OPEN_COMMENT.length(), ASResource::AS_GSC_OPEN_COMMENT) == 0 );
+
+	bool isCppComment = line.compare(startPos, ASResource::AS_OPEN_COMMENT.length(), ASResource::AS_OPEN_COMMENT) == 0;
 
 	// comment must be closed on this line with nothing after it
-	size_t endNum = line.find("*/", startPos + 2);
+	size_t endNum = line.find(isCppComment ? ASResource::AS_CLOSE_COMMENT : ASResource::AS_GSC_CLOSE_COMMENT, startPos + 2);
 	if (endNum != std::string::npos)
 	{
 		size_t nextChar = line.find_first_not_of(" \t", endNum + 2);
@@ -1788,7 +2163,7 @@ bool ASBeautifier::isLineEndComment(const std::string& line, int startPos) const
  *
  * @return is the index to the previous word (the in statement indent).
  */
-int ASBeautifier::getContinuationIndentAssign(const std::string& line, size_t currPos) const
+int ASBeautifier::getContinuationIndentAssign(std::string_view line, size_t currPos) const
 {
 	assert(line[currPos] == '=');
 
@@ -1812,11 +2187,56 @@ int ASBeautifier::getContinuationIndentAssign(const std::string& line, size_t cu
 }
 
 /**
+ * find the first arguments of the unclosed template argument lists
+ * before currPos, e.g. 'typedef std::map<int,' or 'name::Type<T1,'.
+ * A '<' is a template opener only if it directly follows a name.
+ *
+ * @return is the positions of the first arguments, outermost list first,
+ *         or an empty vector if the line has no unclosed template argument list.
+ */
+std::vector<size_t> ASBeautifier::getTemplateArgumentIndents(std::string_view line, size_t currPos) const
+{
+	std::vector<size_t> openers;
+	for (size_t pos = 0; pos < currPos; pos++)
+	{
+		char ch = line[pos];
+		if (ch == '"' || ch == '\'' || ch == '(' || ch == ')'
+		        || ch == '[' || ch == '{' || ch == '}' || ch == '=' || ch == ';')
+			return {};
+		if (ch == '<')
+		{
+			if (pos == 0 || !isLegalNameChar(line[pos - 1])
+			        || (pos + 1 < line.length() && (line[pos + 1] == '<' || line[pos + 1] == '=')))
+				return {};
+			openers.emplace_back(pos);
+		}
+		else if (ch == '>')
+		{
+			if (openers.empty() || line[pos - 1] == '-')
+				return {};
+			openers.pop_back();
+		}
+	}
+	if (openers.empty())
+		return {};
+
+	std::vector<size_t> argPositions;
+	for (size_t opener : openers)
+	{
+		size_t argPos = line.find_first_not_of(" \t", opener + 1);
+		if (argPos == std::string_view::npos || argPos >= currPos)
+			return {};
+		argPositions.emplace_back(argPos);
+	}
+	return argPositions;
+}
+
+/**
  * get the continuation indent for a comma
  *
  * @return is the indent to the second word on the line (the in statement indent).
  */
-int ASBeautifier::getContinuationIndentComma(const std::string& line, size_t currPos) const
+int ASBeautifier::getContinuationIndentComma(std::string_view line, size_t currPos) const
 {
 	assert(line[currPos] == ',');
 
@@ -1831,6 +2251,18 @@ int ASBeautifier::getContinuationIndentComma(const std::string& line, size_t cur
 		if (!isLegalNameChar(line[indent]))
 			break;
 	}
+
+	// the first word must be followed by a type continuation (declaration),
+	// not by an expression like a method call 'a.get(),' or 'values[0],'
+	char afterFirstWord = line[indent];
+	if (!std::isblank(static_cast<unsigned char>(afterFirstWord))
+	        && afterFirstWord != '*'
+	        && afterFirstWord != '&'
+	        && afterFirstWord != ':'
+	        && afterFirstWord != '<'
+	        && !(afterFirstWord == '[' && peekNextChar(line, indent) == ']'))
+		return 0;
+
 	indent++;
 	if (indent >= currPos || indent < 4)
 		return 0;
@@ -1877,10 +2309,10 @@ std::string ASBeautifier::getNextWord(const std::string& line, size_t currPos) c
  *
  * @return is true or false.
  */
-bool ASBeautifier::isIndentedPreprocessor(const std::string& line, size_t currPos) const
+bool ASBeautifier::isIndentedPreprocessor(std::string_view line, size_t currPos) const
 {
 	assert(line[0] == '#');
-	std::string nextWord = getNextWord(line, currPos);
+	std::string nextWord = getNextWord(std::string(line), currPos);
 	if (nextWord == "region" || nextWord == "endregion")
 		return true;
 	// is it #pragma omp
@@ -1911,7 +2343,7 @@ bool ASBeautifier::isIndentedPreprocessor(const std::string& line, size_t currPo
 				break;
 		}
 		// check for "pragma omp"
-		std::string word = line.substr(start, end - start);
+		std::string_view word = line.substr(start, end - start);
 		if (word == "omp" || word == "region" || word == "endregion")
 			return true;
 	}
@@ -1923,7 +2355,7 @@ bool ASBeautifier::isIndentedPreprocessor(const std::string& line, size_t currPo
  *
  * @return is true or false.
  */
-bool ASBeautifier::isPreprocessorConditionalCplusplus(const std::string& line) const
+bool ASBeautifier::isPreprocessorConditionalCplusplus(std::string_view line) const
 {
 	std::string preproc = trim(line.substr(1));
 	if (preproc.compare(0, 5, "ifdef") == 0 && getNextWord(preproc, 4) == "__cplusplus")
@@ -1955,15 +2387,20 @@ bool ASBeautifier::isPreprocessorConditionalCplusplus(const std::string& line) c
  *
  * @return is true or false.
  */
-bool ASBeautifier::isInPreprocessorUnterminatedComment(const std::string& line)
+bool ASBeautifier::isInPreprocessorUnterminatedComment(std::string_view line)
 {
 	if (!isInPreprocessorComment)
 	{
-		size_t startPos = line.find("/*");
+		size_t startPos = line.find(ASResource::AS_OPEN_COMMENT);
 		if (startPos == std::string::npos)
 			return false;
+		// handle edge case #SF600
+		// #define Q 16 //*32 bit unsigned long
+		size_t startPosSingle = line.find(ASResource::AS_OPEN_LINE_COMMENT);
+		if (startPos == startPosSingle+1)
+			return false;
 	}
-	size_t endNum = line.find("*/");
+	size_t endNum = line.find(ASResource::AS_CLOSE_COMMENT);
 	if (endNum != std::string::npos)
 	{
 		isInPreprocessorComment = false;
@@ -1990,7 +2427,7 @@ int ASBeautifier::getBeautifierFileType() const
 /**
  * Process preprocessor statements and update the beautifier stacks.
  */
-void ASBeautifier::processPreprocessor(const std::string& preproc, const std::string& line)
+void ASBeautifier::processPreprocessor(std::string_view preproc, std::string_view line)
 {
 	// When finding a multi-lined #define statement, the original beautifier
 	// 1. sets its isInDefineDefinition flag
@@ -2008,8 +2445,7 @@ void ASBeautifier::processPreprocessor(const std::string& preproc, const std::st
 
 			// push a new beautifier into the active stack
 			// this beautifier will be used for the indentation of this define
-			ASBeautifier* defineBeautifier = new ASBeautifier(*this);
-			activeBeautifierStack->emplace_back(defineBeautifier);
+			activeBeautifierStack->emplace_back(std::make_unique<ASBeautifier>(*this));
 		}
 		else
 		{
@@ -2025,42 +2461,37 @@ void ASBeautifier::processPreprocessor(const std::string& preproc, const std::st
 		waitingBeautifierStackLengthStack->emplace_back(waitingBeautifierStack->size());
 		activeBeautifierStackLengthStack->emplace_back(activeBeautifierStack->size());
 		if (activeBeautifierStackLengthStack->back() == 0)
-			waitingBeautifierStack->emplace_back(new ASBeautifier(*this));
+			waitingBeautifierStack->emplace_back(std::make_unique<ASBeautifier>(*this));
 		else
-			waitingBeautifierStack->emplace_back(new ASBeautifier(*activeBeautifierStack->back()));
+			waitingBeautifierStack->emplace_back(std::make_unique<ASBeautifier>(*activeBeautifierStack->back()));
 	}
 	else if (preproc == "else")
 	{
 		if ((waitingBeautifierStack != nullptr) && !waitingBeautifierStack->empty())
 		{
 			// MOVE current waiting beautifier to active stack.
-			activeBeautifierStack->emplace_back(waitingBeautifierStack->back());
+			activeBeautifierStack->emplace_back(std::move(waitingBeautifierStack->back()));
 			waitingBeautifierStack->pop_back();
 		}
 	}
-	else if (preproc == "elif")
+	else if (preproc.compare(0, 4, "elif") == 0) // #elif, #elifdef, #elifndef
 	{
 		if ((waitingBeautifierStack != nullptr) && !waitingBeautifierStack->empty())
 		{
 			// append a COPY current waiting beautifier to active stack, WITHOUT deleting the original.
-			activeBeautifierStack->emplace_back(new ASBeautifier(*(waitingBeautifierStack->back())));
+			activeBeautifierStack->emplace_back(std::make_unique<ASBeautifier>(*waitingBeautifierStack->back()));
 		}
 	}
 	else if (preproc == "endif")
 	{
 		int stackLength = 0;
-		ASBeautifier* beautifier = nullptr;
 
 		if (waitingBeautifierStackLengthStack != nullptr && !waitingBeautifierStackLengthStack->empty())
 		{
 			stackLength = waitingBeautifierStackLengthStack->back();
 			waitingBeautifierStackLengthStack->pop_back();
 			while ((int) waitingBeautifierStack->size() > stackLength)
-			{
-				beautifier = waitingBeautifierStack->back();
 				waitingBeautifierStack->pop_back();
-				delete beautifier;
-			}
 		}
 
 		if (!activeBeautifierStackLengthStack->empty())
@@ -2068,13 +2499,21 @@ void ASBeautifier::processPreprocessor(const std::string& preproc, const std::st
 			stackLength = activeBeautifierStackLengthStack->back();
 			activeBeautifierStackLengthStack->pop_back();
 			while ((int) activeBeautifierStack->size() > stackLength)
-			{
-				beautifier = activeBeautifierStack->back();
 				activeBeautifierStack->pop_back();
-				delete beautifier;
-			}
 		}
 	}
+}
+
+/**
+ * SF #593: the parenDepth of statement parens (e.g. statements passed as a macro argument),
+ * if they belong to the current brace level, or 0.
+ * A block opened within them (e.g. 'try { }') resets parenDepth for its contents.
+ */
+int ASBeautifier::activeStmtParenDepth() const
+{
+	if (stmtParenDepth > 0 && parenDepthStack->size() == stmtParenBraceLevel)
+		return stmtParenDepth;
+	return 0;
 }
 
 // Compute the preliminary indentation based on data in the headerStack
@@ -2083,6 +2522,7 @@ void ASBeautifier::processPreprocessor(const std::string& preproc, const std::st
 void ASBeautifier::computePreliminaryIndentation()
 {
 	indentCount = 0;
+	// logIndent(5);
 	spaceIndentCount = 0;
 	isInClassHeaderTab = false;
 
@@ -2091,51 +2531,112 @@ void ASBeautifier::computePreliminaryIndentation()
 
 	if (!continuationIndentStack->empty())
 		spaceIndentCount = continuationIndentStack->back();
+	else
+		spaceIndentCount = blockSpaceIndent;
 
+	size_t braceIndex = 0;	// index of a brace in parenDepthStack and blockConditionalStack
 	for (size_t i = 0; i < headerStack->size(); i++)
 	{
 		isInClass = false;
 
+		// a brace opened within parens of a header's statement (e.g. 'else call([&] {')
+		// is not the header's block; a brace within the header's condition
+		// (e.g. 'if (pred([&] {') is indented relative to the header line
+		bool isBraceInStatementParen = false;
+		bool isBraceInConditionParen = false;
+		if ((*headerStack)[i] == &ASResource::AS_OPEN_BRACE)
+		{
+			bool isInParen = braceIndex < parenDepthStack->size()
+			                 && (*parenDepthStack)[braceIndex] > 0;
+			bool isInCondition = braceIndex < blockConditionalStack->size()
+			                     && (*blockConditionalStack)[braceIndex];
+			isBraceInStatementParen = isInParen && !isInCondition;
+			isBraceInConditionParen = isInParen && isInCondition;
+			++braceIndex;
+		}
+
 		if (blockIndent)
 		{
 			// do NOT indent opening block for these headers
-			if (!((*headerStack)[i] == &AS_NAMESPACE
-			        || (*headerStack)[i] == &AS_MODULE
-			        || (*headerStack)[i] == &AS_CLASS
-			        || (*headerStack)[i] == &AS_STRUCT
-			        || (*headerStack)[i] == &AS_UNION
-			        || (*headerStack)[i] == &AS_INTERFACE
-			        || (*headerStack)[i] == &AS_THROWS
-			        || (*headerStack)[i] == &AS_STATIC))
+			if (!((*headerStack)[i] == &ASResource::AS_NAMESPACE
+			        || (*headerStack)[i] == &ASResource::AS_MODULE
+			        || (*headerStack)[i] == &ASResource::AS_EXTERN
+			        || (*headerStack)[i] == &ASResource::AS_CLASS
+			        || (*headerStack)[i] == &ASResource::AS_STRUCT
+			        || (*headerStack)[i] == &ASResource::AS_UNION
+			        || (*headerStack)[i] == &ASResource::AS_INTERFACE
+			        || (*headerStack)[i] == &ASResource::AS_THROWS
+			        || (*headerStack)[i] == &ASResource::AS_STATIC
+			        || isBraceInConditionParen)){
 				++indentCount;
-		}
-		else if (!(i > 0 && (*headerStack)[i - 1] != &AS_OPEN_BRACE
-		           && (*headerStack)[i] == &AS_OPEN_BRACE))
-			++indentCount;
+			// logIndent(6);
+					}
 
-		if (!isJavaStyle() && !namespaceIndent && i > 0
-		        && ((*headerStack)[i - 1] == &AS_NAMESPACE
-		            || (*headerStack)[i - 1] == &AS_MODULE)
-		        && (*headerStack)[i] == &AS_OPEN_BRACE)
+		}
+		else
+		{
+			//GL37
+			if (!(i > 0 && (*headerStack)[i - 1] != &ASResource::AS_OPEN_BRACE
+			        && (*headerStack)[i] == &ASResource::AS_OPEN_BRACE
+			        && !isBraceInStatementParen)){
+				++indentCount;
+
+					// logIndent(7);
+					}
+
+		}
+
+		// the AS_EXTERN marker is pushed only if extern "C" blocks are not indented (SF #162)
+		if (!isJavaStyle() && i > 0
+		        && ((!namespaceIndent
+		             && ((*headerStack)[i - 1] == &ASResource::AS_NAMESPACE
+		                 || (*headerStack)[i - 1] == &ASResource::AS_MODULE))
+		            || (*headerStack)[i - 1] == &ASResource::AS_EXTERN)
+		        && (*headerStack)[i] == &ASResource::AS_OPEN_BRACE){
 			--indentCount;
+		// logIndent(8);
+
+				}
 
 		if (isCStyle() && i >= 1
-		        && (*headerStack)[i - 1] == &AS_CLASS
-		        && (*headerStack)[i] == &AS_OPEN_BRACE)
+		        && (*headerStack)[i - 1] == &ASResource::AS_CLASS
+		        && (*headerStack)[i] == &ASResource::AS_OPEN_BRACE)
 		{
-			if (classIndent)
+			if (classIndent){
 				++indentCount;
+				// logIndent(9);
+			}
+
 			isInClass = true;
 		}
 
 		// is the switchIndent option is on, indent switch statements an additional indent.
 		else if (switchIndent && i > 1
-		         && (*headerStack)[i - 1] == &AS_SWITCH
-		         && (*headerStack)[i] == &AS_OPEN_BRACE)
+		         && (*headerStack)[i - 1] == &ASResource::AS_SWITCH
+		         && (*headerStack)[i] == &ASResource::AS_OPEN_BRACE)
 		{
 			++indentCount;
+			// logIndent(10);
 			isInSwitch = true;
 		}
+
+		// GL26 check if line is a label.... do not indent
+		//std::cerr << "line "<<line<< "\n";
+		/*
+		if (!blockIndent) {
+
+			size_t lastCharPos = line.find_last_not_of(" \t");
+			if ( isCStyle()
+				&& line[lastCharPos] == ':'
+
+				) {
+					if (labelIndent)
+						--indentCount; // unindent label by one indent
+					else
+						indentCount = 0;
+			}
+
+		} */
 
 	}	// end of for loop
 
@@ -2145,21 +2646,28 @@ void ASBeautifier::computePreliminaryIndentation()
 			isInClassHeaderTab = true;
 		if (lineOpensWithLineComment || lineStartsInComment || lineOpensWithComment)
 		{
-			if (!lineBeginsWithOpenBrace)
+			if (!lineBeginsWithOpenBrace){
 				--indentCount;
+				// logIndent(11);
+			}
+
 			if (!continuationIndentStack->empty())
 				spaceIndentCount -= continuationIndentStack->back();
 		}
 		else if (blockIndent)
 		{
-			if (!lineBeginsWithOpenBrace)
+			if (!lineBeginsWithOpenBrace){
 				++indentCount;
+				// logIndent(12);
+			}
+
 		}
 	}
 
 	if (isInClassInitializer || isInEnumTypeID)
 	{
 		indentCount += classInitializerIndents;
+		// logIndent(13);
 	}
 
 	if ( (isInEnum || isInStruct) && lineBeginsWithComma && !continuationIndentStack->empty())
@@ -2171,8 +2679,11 @@ void ASBeautifier::computePreliminaryIndentation()
 	}
 
 	// Objective-C interface continuation line
-	if (isInObjCInterface)
+	if (isInObjCInterface){
 		++indentCount;
+		// logIndent(14);
+
+	}
 
 	// unindent a class closing brace...
 	if (!lineStartsInComment
@@ -2180,35 +2691,45 @@ void ASBeautifier::computePreliminaryIndentation()
 	        && isInClass
 	        && classIndent
 	        && headerStack->size() >= 2
-	        && (*headerStack)[headerStack->size() - 2] == &AS_CLASS
-	        && (*headerStack)[headerStack->size() - 1] == &AS_OPEN_BRACE
+	        && (*headerStack)[headerStack->size() - 2] == &ASResource::AS_CLASS
+	        && (*headerStack)[headerStack->size() - 1] == &ASResource::AS_OPEN_BRACE
 	        && lineBeginsWithCloseBrace
-	        && braceBlockStateStack->back())
+	        && braceBlockStateStack->back()){
 		--indentCount;
-
+		// logIndent(15);
+	}
 	// unindent an indented switch closing brace...
 	else if (!lineStartsInComment
 	         && isInSwitch
 	         && switchIndent
 	         && headerStack->size() >= 2
-	         && (*headerStack)[headerStack->size() - 2] == &AS_SWITCH
-	         && (*headerStack)[headerStack->size() - 1] == &AS_OPEN_BRACE
-	         && lineBeginsWithCloseBrace)
+	         && (*headerStack)[headerStack->size() - 2] == &ASResource::AS_SWITCH
+	         && (*headerStack)[headerStack->size() - 1] == &ASResource::AS_OPEN_BRACE
+	         && lineBeginsWithCloseBrace){
 		--indentCount;
+	// logIndent(16);
 
+			}
 	// handle special case of run-in comment in an indented class statement
 	if (isInClass
 	        && classIndent
 	        && isInRunInComment
 	        && !lineOpensWithComment
 	        && headerStack->size() > 1
-	        && (*headerStack)[headerStack->size() - 2] == &AS_CLASS)
+	        && (*headerStack)[headerStack->size() - 2] == &ASResource::AS_CLASS){
 		--indentCount;
+	// logIndent(17);
 
-	if (isInConditional)
+			}
+	if (isInConditional && parenDepth > activeStmtParenDepth()){
 		--indentCount;
-	if (g_preprocessorCppExternCBrace >= 4)
-		--indentCount;
+		// logIndent(18);
+
+	}
+			if (g_preprocessorCppExternCBrace >= 4){
+				--indentCount;
+				// logIndent(19);
+			}
 
 
 }
@@ -2224,8 +2745,15 @@ void ASBeautifier::adjustParsedLineIndentation(size_t iPrelim, bool isInExtraHea
 	        && headerStack->size() < iPrelim
 	        && isInExtraHeaderIndent
 	        && (lineOpeningBlocksNum > 0 && lineOpeningBlocksNum <= lineClosingBlocksNum)
-	        && shouldIndentBracedLine)
+	        // SF #593 a brace within statement parens got no header indent to remove
+	        && !(activeStmtParenDepth() > 0 && parenDepth == stmtParenDepth)
+	        && shouldIndentBracedLine){
+
+
 		--indentCount;
+		// logIndent(20);
+			}
+
 
 	/*
 	 * if '{' doesn't follow an immediately previous '{' in the headerStack
@@ -2235,66 +2763,90 @@ void ASBeautifier::adjustParsedLineIndentation(size_t iPrelim, bool isInExtraHea
 	else if (!blockIndent
 	         && lineBeginsWithOpenBrace
 	         && !(lineOpeningBlocksNum > 0 && lineOpeningBlocksNum <= lineClosingBlocksNum)
-	         && (headerStack->size() > 1 && (*headerStack)[headerStack->size() - 2] != &AS_OPEN_BRACE)
+	         && (headerStack->size() > 1 && (*headerStack)[headerStack->size() - 2] != &ASResource::AS_OPEN_BRACE)
+	         // SF #162: the AS_EXTERN marker is pushed at its brace, it added no header indent to unindent
+	         && (*headerStack)[headerStack->size() - 2] != &ASResource::AS_EXTERN
+	         && !(!parenDepthStack->empty() && parenDepthStack->back() > 0)	// a brace within parens is not the header's block
 	         && shouldIndentBracedLine)
+	{
 		--indentCount;
+	// logIndent(21);
+	}
 
 	// must check one less in headerStack if more than one header on a line (allow-addins)...
 	else if (headerStack->size() > iPrelim + 1
 	         && !blockIndent
 	         && lineBeginsWithOpenBrace
 	         && !(lineOpeningBlocksNum > 0 && lineOpeningBlocksNum <= lineClosingBlocksNum)
-	         && (headerStack->size() > 2 && (*headerStack)[headerStack->size() - 3] != &AS_OPEN_BRACE)
+	         && (headerStack->size() > 2 && (*headerStack)[headerStack->size() - 3] != &ASResource::AS_OPEN_BRACE)
 	         && shouldIndentBracedLine)
+	{
+
 		--indentCount;
+		// logIndent(22);
+	}
 
 	// unindent a closing brace...
 	else if (lineBeginsWithCloseBrace
 	         && shouldIndentBracedLine)
+	{
+
 		--indentCount;
+
+
+		// logIndent(23);
+	}
 
 	// correctly indent one-line-blocks...
 	else if (lineOpeningBlocksNum > 0
 	         && lineOpeningBlocksNum == lineClosingBlocksNum
 	         && previousLineProbationTab)
+	{
+
 		--indentCount;
+			// logIndent(24);
+	}
 
-	if (indentCount < 0)
-		indentCount = 0;
-
+	indentCount = std::max(0, indentCount);
 	// take care of extra brace indentation option...
 	if (!lineStartsInComment
 	        && braceIndent
 	        && shouldIndentBracedLine
 	        && (lineBeginsWithOpenBrace || lineBeginsWithCloseBrace))
 	{
-		if (!braceIndentVtk)
+		if (!braceIndentVtk){
 			++indentCount;
+			// logIndent(26);
+		}
 		else
 		{
 			// determine if a style VTK brace is indented
 			bool haveUnindentedBrace = false;
 			for (size_t i = 0; i < headerStack->size(); i++)
 			{
-				if (((*headerStack)[i] == &AS_NAMESPACE
-				        || (*headerStack)[i] == &AS_MODULE
-				        || (*headerStack)[i] == &AS_CLASS
-				        || (*headerStack)[i] == &AS_STRUCT)
+				if (((*headerStack)[i] == &ASResource::AS_NAMESPACE
+				        || (*headerStack)[i] == &ASResource::AS_MODULE
+				        || (*headerStack)[i] == &ASResource::AS_EXTERN
+				        || (*headerStack)[i] == &ASResource::AS_CLASS
+				        || (*headerStack)[i] == &ASResource::AS_STRUCT)
 				        && i + 1 < headerStack->size()
-				        && (*headerStack)[i + 1] == &AS_OPEN_BRACE)
+				        && (*headerStack)[i + 1] == &ASResource::AS_OPEN_BRACE)
 					i++;
 				else if (lineBeginsWithOpenBrace)
 				{
 					// don't double count the current brace
 					if (i + 1 < headerStack->size()
-					        && (*headerStack)[i] == &AS_OPEN_BRACE)
+					        && (*headerStack)[i] == &ASResource::AS_OPEN_BRACE)
 						haveUnindentedBrace = true;
 				}
-				else if ((*headerStack)[i] == &AS_OPEN_BRACE)
+				else if ((*headerStack)[i] == &ASResource::AS_OPEN_BRACE)
 					haveUnindentedBrace = true;
 			}	// end of for loop
-			if (haveUnindentedBrace)
+			if (haveUnindentedBrace){
 				++indentCount;
+				// logIndent(27);
+			}
+
 		}
 	}
 }
@@ -2308,13 +2860,15 @@ int ASBeautifier::adjustIndentCountForBreakElseIfComments() const
 {
 	assert(isElseHeaderIndent && !tempStacks->empty());
 	int indentCountIncrement = 0;
-	std::vector<const std::string*>* lastTempStack = tempStacks->back();
+	std::vector<const std::string*>* lastTempStack = tempStacks->back().get();
 	if (lastTempStack != nullptr)
 	{
 		for (const std::string* const lastTemp : *lastTempStack)
 		{
-			if (*lastTemp == AS_ELSE)
+			if (*lastTemp == ASResource::AS_ELSE){
 				indentCountIncrement++;
+			}
+
 		}
 	}
 	return indentCountIncrement;
@@ -2324,7 +2878,7 @@ int ASBeautifier::adjustIndentCountForBreakElseIfComments() const
  * Extract a preprocessor statement without the #.
  * If a error occurs an empty std::string is returned.
  */
-std::string ASBeautifier::extractPreprocessorStatement(const std::string& line) const
+std::string ASBeautifier::extractPreprocessorStatement(std::string_view line) const
 {
 	std::string preproc;
 	size_t start = line.find_first_not_of("#/ \t");
@@ -2337,16 +2891,16 @@ std::string ASBeautifier::extractPreprocessorStatement(const std::string& line) 
 	return preproc;
 }
 
-void ASBeautifier::adjustObjCMethodDefinitionIndentation(const std::string& line_)
+void ASBeautifier::adjustObjCMethodDefinitionIndentation(std::string_view line_)
 {
 	// register indent for Objective-C continuation line
-	if (line_.length() > 0
+	if (!line_.empty()
 	        && (line_[0] == '-' || line_[0] == '+'))
 	{
 		if (shouldAlignMethodColon && objCColonAlignSubsequent != -1)
 		{
 			std::string convertedLine = getIndentedSpaceEquivalent(line_);
-			colonIndentObjCMethodAlignment = findObjCColonAlignment(convertedLine);
+			colonIndentObjCMethodAlignment = findObjCColonAlignment(convertedLine).value_or(-1);
 			int objCColonAlignSubsequentIndent = objCColonAlignSubsequent + indentLength;
 			if (objCColonAlignSubsequentIndent > colonIndentObjCMethodAlignment)
 				colonIndentObjCMethodAlignment = objCColonAlignSubsequentIndent;
@@ -2368,7 +2922,7 @@ void ASBeautifier::adjustObjCMethodDefinitionIndentation(const std::string& line
 	}
 }
 
-void ASBeautifier::adjustObjCMethodCallIndentation(const std::string& line_)
+void ASBeautifier::adjustObjCMethodCallIndentation(std::string_view line_)
 {
 	static int keywordIndentObjCMethodAlignment = 0;
 	if (shouldAlignMethodColon && objCColonAlignSubsequent != -1)
@@ -2380,7 +2934,7 @@ void ASBeautifier::adjustObjCMethodCallIndentation(const std::string& line_)
 			bracePosObjCMethodAlignment = convertedLine.find('[');
 			keywordIndentObjCMethodAlignment =
 			    getObjCFollowingKeyword(convertedLine, bracePosObjCMethodAlignment);
-			colonIndentObjCMethodAlignment = findObjCColonAlignment(convertedLine);
+			colonIndentObjCMethodAlignment = findObjCColonAlignment(convertedLine).value_or(-1);
 			if (colonIndentObjCMethodAlignment >= 0)
 			{
 				int objCColonAlignSubsequentIndent = objCColonAlignSubsequent + indentLength;
@@ -2392,7 +2946,7 @@ void ASBeautifier::adjustObjCMethodCallIndentation(const std::string& line_)
 		}
 		else
 		{
-			if (findObjCColonAlignment(line_) != -1)
+			if (findObjCColonAlignment(line_).has_value())
 			{
 				if (colonIndentObjCMethodAlignment < 0)
 					spaceIndentCount += computeObjCColonAlignment(line_, objCColonAlignSubsequent);
@@ -2445,7 +2999,7 @@ void ASBeautifier::clearObjCMethodDefinitionAlignment()
  * Find the first alignment colon on a line.
  * Ternary operators (?) are bypassed.
  */
-int ASBeautifier::findObjCColonAlignment(const std::string& line) const
+std::optional<int> ASBeautifier::findObjCColonAlignment(std::string_view line) const
 {
 	bool haveTernary = false;
 	for (size_t i = 0; i < line.length(); i++)
@@ -2464,9 +3018,9 @@ int ASBeautifier::findObjCColonAlignment(const std::string& line) const
 			haveTernary = false;
 			continue;
 		}
-		return i;
+		return static_cast<int>(i);
 	}
-	return -1;
+	return std::nullopt;
 }
 
 /* chatgpt
@@ -2503,12 +3057,12 @@ int ASBeautifier::findObjCColonAlignment(const std::string& line) const
  * If it cannot be aligned indentLength is returned and a new colon
  * position is calculated.
  */
-int ASBeautifier::computeObjCColonAlignment(const std::string& line, int colonAlignPosition) const
+int ASBeautifier::computeObjCColonAlignment(std::string_view line, int colonAlignPosition) const
 {
-	int colonPosition = findObjCColonAlignment(line);
-	if (colonPosition < 0 || colonPosition > colonAlignPosition)
+	std::optional<int> colonPosition = findObjCColonAlignment(line);
+	if (!colonPosition.has_value() || *colonPosition > colonAlignPosition)
 		return indentLength;
-	return (colonAlignPosition - colonPosition);
+	return (colonAlignPosition - *colonPosition);
 }
 
 /*
@@ -2517,7 +3071,7 @@ int ASBeautifier::computeObjCColonAlignment(const std::string& line, int colonAl
  * Use for now and see what happens.
  * Most programmers will probably use align-method-colon anyway.
  */
-int ASBeautifier::getObjCFollowingKeyword(const std::string& line, int bracePos) const
+int ASBeautifier::getObjCFollowingKeyword(std::string_view line, int bracePos) const
 {
 	assert(line[bracePos] == '[');
 	size_t firstText = line.find_first_not_of(" \t", bracePos + 1);
@@ -2549,7 +3103,7 @@ int ASBeautifier::getObjCFollowingKeyword(const std::string& line, int bracePos)
 	if (keyPos == std::string::npos)
 		return 0;
 
-    return static_cast<int>(keyPos - firstText); // Cast to int for return value
+	return static_cast<int>(keyPos - firstText); // Cast to int for return value
 }
 
 /**
@@ -2557,11 +3111,12 @@ int ASBeautifier::getObjCFollowingKeyword(const std::string& line, int bracePos)
  * The indentCount is NOT included
  * Needed to compute an accurate alignment.
  */
-std::string ASBeautifier::getIndentedSpaceEquivalent(const std::string& line_) const
+std::string ASBeautifier::getIndentedSpaceEquivalent(std::string_view line_) const
 {
 	std::string spaceIndent;
+
 	spaceIndent.append(spaceIndentCount, ' ');
-	std::string convertedLine = spaceIndent + line_;
+	std::string convertedLine = spaceIndent + std::string(line_);
 	for (size_t i = spaceIndent.length(); i < convertedLine.length(); i++)
 	{
 		if (convertedLine[i] == '\t')
@@ -2575,53 +3130,1634 @@ std::string ASBeautifier::getIndentedSpaceEquivalent(const std::string& line_) c
 }
 
 /**
+ * Determine if the text following an 'if' at index is a C++23 consteval condition,
+ * like 'if consteval', 'if !consteval' or 'if not consteval'.
+ * @return the index after 'consteval', or npos if it is not a consteval condition.
+ */
+size_t ASBeautifier::findConstevalConditionEnd(std::string_view line, size_t index) const
+{
+	if (!isCStyle())
+		return std::string_view::npos;
+	size_t next = line.find_first_not_of(" \t", index);
+	if (next == std::string_view::npos)
+		return std::string_view::npos;
+	if (line[next] == '!')
+		next = line.find_first_not_of(" \t", next + 1);
+	else if (getCurrentWord(line, next) == "not")
+		next = line.find_first_not_of(" \t", next + 3);
+	if (next == std::string_view::npos || getCurrentWord(line, next) != "consteval")
+		return std::string_view::npos;
+	return next + 9;
+}
+
+/**
+ * Determine if a line continues a function declarator or a template header
+ * with a C++20 requires-clause or C++26 contract specifiers, like
+ *     template<class T>               int f(int a)
+ *         requires C<T>                   pre(a > 0)
+ * Such a line is indented by one level.
+ * Must be called before the line is parsed.
+ */
+bool ASBeautifier::isDeclarationContinuationLine(std::string_view line) const
+{
+	if (!isCStyle() || isInDefine || isInComment || parenDepth > 0
+	        || !continuationIndentStack->empty() || !isTopLevel())
+		return false;
+
+	// the previous code line must not be terminated
+	if (currentNonSpaceCh == ';' || currentNonSpaceCh == '{' || currentNonSpaceCh == '}'
+	        || currentNonSpaceCh == ':' || currentNonSpaceCh == ',')
+		return false;
+
+	size_t start = line.find_first_not_of(" \t");
+	if (start == std::string_view::npos)
+		return false;
+	std::string_view word = getCurrentWord(line, start);
+	if (word == ASResource::AS_REQUIRES)
+		return true;
+	if (word == "pre" || word == "post")
+	{
+		size_t next = line.find_first_not_of(" \t", start + word.length());
+		return next != std::string_view::npos && line[next] == '(';
+	}
+	return false;
+}
+
+/**
+ * Determine if a line continues a statement in a function body whose previous
+ * line ended with a name, and which begins with a '(', '.' or '->' (SF #82), like
+ *     veryLongClassName
+ *         .veryLongMethodName
+ *         (veryLongParameter1,
+ *          veryLongParameter2);
+ * Such a line is indented by one level.
+ * A '(' alone in its line opens the arguments like a brace and is not indented (SF #593).
+ * Must be called before the line is parsed.
+ */
+bool ASBeautifier::isCallContinuationLine(std::string_view line) const
+{
+	// SF #617: an empty line or a directive separates a line from the previous code line,
+	// the declarations directly within an extern "C" block are at the top level
+	if (!isPrevLineCode
+	        || (!externCBraceLevels.empty() && externCBraceLevels.back() == headerStack->size())
+	        || !isCStyle() || isInDefine || isInComment || isInQuote || parenDepth > 0
+	        || !continuationIndentStack->empty() || isInEnum || isInObjCMethodDefinition
+	        || headerStack->empty() || headerStack->back() != &ASResource::AS_OPEN_BRACE
+	        || isTopLevel())
+		return false;
+
+	size_t start = line.find_first_not_of(" \t");
+	if (start == std::string_view::npos)
+		return false;
+
+	bool startsWithMember = (line[start] == '.' && !isDigit(peekNextChar(line, start)))
+	                        || line.compare(start, 2, "->") == 0;
+	// the previous code line must end with a name, or with a ')' or ']' before a member access
+	if (isLegalNameChar(currentNonSpaceCh) && !isDigit(currentNonSpaceCh))
+	{
+		if (line[start] == '(')
+			return getNextProgramCharDistance(line, start) < static_cast<int>(line.length() - start);
+		return startsWithMember;
+	}
+	return startsWithMember && (currentNonSpaceCh == ')' || currentNonSpaceCh == ']');
+}
+
+/**
+ * Determine if a line is a C++20 'using enum X;' (or other using-declaration)
+ * directly in a switch block before the first case label, like
+ *     switch (c)
+ *     {
+ *     using enum Color;
+ *     case red:
+ * Such a line is unindented like a case label.
+ * Must be called before the line is parsed.
+ */
+bool ASBeautifier::isUsingBeforeFirstCase(std::string_view line) const
+{
+	if (!isCStyle() || isInDefine || isInComment || parenDepth > 0 || isContinuation
+	        || !continuationIndentStack->empty()
+	        || switchCaseStack.empty() || switchCaseStack.back().second
+	        || switchCaseStack.back().first != headerStack->size())
+		return false;
+
+	size_t start = line.find_first_not_of(" \t");
+	return start != std::string_view::npos
+	       && getCurrentWord(line, start) == ASResource::AS_USING;
+}
+
+/**
+ * Determine if the opening brace being processed opens an extern "C" block
+ *     whose contents are not indented (SF #162).
+ *     A block enclosed in '#ifdef __cplusplus' is handled by g_preprocessorCppExternCBrace,
+ *     which is 3 at its opening brace.
+ *
+ * @return  true if the extern "C" block is not indented, otherwise false.
+ */
+bool ASBeautifier::isUnindentedExternCBrace() const
+{
+	return isInExternCHeader && !externCIndent && g_preprocessorCppExternCBrace != 3;
+}
+
+/**
  * Determine if an item is at a top level.
  */
 bool ASBeautifier::isTopLevel() const
 {
 	if (headerStack->empty())
 		return true;
-	if (headerStack->back() == &AS_OPEN_BRACE
+	if (headerStack->back() == &ASResource::AS_OPEN_BRACE
 	        && headerStack->size() >= 2)
 	{
-		if ((*headerStack)[headerStack->size() - 2] == &AS_NAMESPACE
-		        || (*headerStack)[headerStack->size() - 2] == &AS_MODULE
-		        || (*headerStack)[headerStack->size() - 2] == &AS_CLASS
-		        || (*headerStack)[headerStack->size() - 2] == &AS_INTERFACE
-		        || (*headerStack)[headerStack->size() - 2] == &AS_STRUCT
-		        || (*headerStack)[headerStack->size() - 2] == &AS_UNION)
+		if ((*headerStack)[headerStack->size() - 2] == &ASResource::AS_NAMESPACE
+		        || (*headerStack)[headerStack->size() - 2] == &ASResource::AS_MODULE
+		        || (*headerStack)[headerStack->size() - 2] == &ASResource::AS_CLASS
+		        || (*headerStack)[headerStack->size() - 2] == &ASResource::AS_INTERFACE
+		        || (*headerStack)[headerStack->size() - 2] == &ASResource::AS_STRUCT
+		        || (*headerStack)[headerStack->size() - 2] == &ASResource::AS_UNION)
 			return true;
 	}
-	if (headerStack->back() == &AS_NAMESPACE
-	        || headerStack->back() == &AS_MODULE
-	        || headerStack->back() == &AS_CLASS
-	        || headerStack->back() == &AS_INTERFACE
-	        || headerStack->back() == &AS_STRUCT
-	        || headerStack->back() == &AS_UNION)
+	if (headerStack->back() == &ASResource::AS_NAMESPACE
+	        || headerStack->back() == &ASResource::AS_MODULE
+	        || headerStack->back() == &ASResource::AS_CLASS
+	        || headerStack->back() == &ASResource::AS_INTERFACE
+	        || headerStack->back() == &ASResource::AS_STRUCT
+	        || headerStack->back() == &ASResource::AS_UNION)
 		return true;
 	return false;
 }
 
+
+bool ASBeautifier::handleHeaderSection(std::string_view line, size_t* i, bool closingBraceReached, bool *haveCaseIndent)
+{
+	const std::string* newHeader = findHeader(line, *i, headers.get());
+
+	// java can have a 'default' not in a switch
+	if (newHeader == &ASResource::AS_DEFAULT
+	        && peekNextChar(line, (*i + (*newHeader).length() - 1)) != ':')
+		newHeader = nullptr;
+	// Qt headers may be variables in C++
+	if (isCStyle()
+	        && (newHeader == &ASResource::AS_FOREVER || newHeader == &ASResource::AS_FOREACH))
+	{
+		if (line.find_first_of("=;", *i) != std::string::npos)
+			newHeader = nullptr;
+	}
+	else if (isSharpStyle()
+	         && (newHeader == &ASResource::AS_GET || newHeader == &ASResource::AS_SET))
+	{
+		if (getNextWord(std::string(line), *i + (*newHeader).length()) == "is")
+			newHeader = nullptr;
+	}
+	else if (newHeader == &ASResource::AS_USING
+	         && peekNextChar(line, *i + (*newHeader).length() - 1) != '(')
+		newHeader = nullptr;
+
+	if (newHeader != nullptr)
+	{
+		// if we reached here, then this is a header...
+		bool isIndentableHeader = true;
+
+		isInHeader = true;
+
+		std::vector<const std::string*>* lastTempStack = nullptr;
+		if (!tempStacks->empty())
+			lastTempStack = tempStacks->back().get();
+
+		// if a new block is opened, push a new stack into tempStacks to hold the
+		// future list of headers in the new block.
+
+		lastLambdaDepth = 0;
+
+		// take care of the special case: 'else if (...)'
+		if (newHeader == &ASResource::AS_IF && lastLineHeader == &ASResource::AS_ELSE)
+		{
+			if (!headerStack->empty())
+				headerStack->pop_back();
+		}
+
+		// suppress extra indentation for 'if' that follows 'else' on the previous line
+		// (when break-elseifs has split them onto separate lines)
+		if (newHeader == &ASResource::AS_IF
+		        && previousLastLineHeader == &ASResource::AS_ELSE
+		        && noIndentIfAfterElse)
+		{
+			if (!headerStack->empty())
+				headerStack->pop_back();
+			--indentCount;
+		}
+
+		// take care of 'else'
+		else if (newHeader == &ASResource::AS_ELSE && !lambdaDepth)
+		{
+			if (lastTempStack != nullptr)
+			{
+				std::optional<int> indexOfIf = indexOf(*lastTempStack, &ASResource::AS_IF);
+				if (indexOfIf.has_value())
+				{
+					// recreate the header list in headerStack up to the previous 'if'
+					// from the temporary snapshot stored in lastTempStack.
+					int restackSize = lastTempStack->size() - *indexOfIf - 1;
+					for (int r = 0; r < restackSize; r++)
+					{
+						headerStack->emplace_back(lastTempStack->back());
+						lastTempStack->pop_back();
+					}
+					if (!closingBraceReached){
+						indentCount += restackSize;
+						// logIndent(30);
+					}
+
+				}
+				/*
+					* If the above if is not true, i.e. no 'if' before the 'else',
+					* then nothing beautiful will come out of this...
+					* I should think about inserting an Exception here to notify the caller of this...
+					*/
+			}
+		}
+
+		// check if 'while' closes a previous 'do'
+		else if (newHeader == &ASResource::AS_WHILE)
+		{
+			if (lastTempStack != nullptr)
+			{
+				std::optional<int> indexOfDo = indexOf(*lastTempStack, &ASResource::AS_DO);
+				if (indexOfDo.has_value())
+				{
+					// recreate the header list in headerStack up to the previous 'do'
+					// from the temporary snapshot stored in lastTempStack.
+					int restackSize = lastTempStack->size() - *indexOfDo - 1;
+					for (int r = 0; r < restackSize; r++)
+					{
+						headerStack->emplace_back(lastTempStack->back());
+						lastTempStack->pop_back();
+					}
+					if (!closingBraceReached)
+						indentCount += restackSize;
+				}
+			}
+		}
+		// check if 'catch' closes a previous 'try' or 'catch'
+		else if (newHeader == &ASResource::AS_CATCH || newHeader == &ASResource::AS_FINALLY)
+		{
+			if (lastTempStack != nullptr)
+			{
+				std::optional<int> indexOfTry = indexOf(*lastTempStack, &ASResource::AS_TRY);
+				if (!indexOfTry.has_value())
+					indexOfTry = indexOf(*lastTempStack, &ASResource::AS_CATCH);
+				if (indexOfTry.has_value())
+				{
+					// recreate the header list in headerStack up to the previous 'try'
+					// from the temporary snapshot stored in lastTempStack.
+					int restackSize = lastTempStack->size() - *indexOfTry - 1;
+					for (int r = 0; r < restackSize; r++)
+					{
+						headerStack->emplace_back(lastTempStack->back());
+						lastTempStack->pop_back();
+					}
+
+					if (!closingBraceReached){
+						indentCount += restackSize;
+						// logIndent(31);
+					}
+
+				}
+			}
+		}
+		else if (newHeader == &ASResource::AS_CASE)
+		{
+			isInCase = true;
+			if (!switchCaseStack.empty() && switchCaseStack.back().first <= headerStack->size())
+				switchCaseStack.back().second = true;
+			if (!*haveCaseIndent)
+			{
+				*haveCaseIndent = true;
+				if (!lineBeginsWithOpenBrace){
+					--indentCount;
+					// logIndent(32);
+				}
+			}
+		}
+		else if (newHeader == &ASResource::AS_DEFAULT)
+		{
+			isInCase = true;
+			if (!switchCaseStack.empty() && switchCaseStack.back().first <= headerStack->size())
+				switchCaseStack.back().second = true;
+			--indentCount;
+			// logIndent(33);
+		}
+		else if (newHeader == &ASResource::AS_STATIC
+		         || newHeader == &ASResource::AS_SYNCHRONIZED)
+		{
+			if (!headerStack->empty()
+			        && (headerStack->back() == &ASResource::AS_STATIC
+			            || headerStack->back() == &ASResource::AS_SYNCHRONIZED))
+			{
+				isIndentableHeader = false;
+			}
+			else
+			{
+				isIndentableHeader = false;
+				probationHeader = newHeader;
+			}
+		}
+		else if (newHeader == &ASResource::AS_TEMPLATE)
+		{
+			isInTemplate = true;
+			isIndentableHeader = false;
+		}
+
+		if (isIndentableHeader)
+		{
+			// SF #617: a header beginning a line directly within open parens
+			// (e.g. statements passed as a macro argument) makes these parens a statement scope
+			if (isCStyle() && stmtParenDepth == 0 && parenDepth > 0 && !isInConditional
+			        && prevNonSpaceCh == '(' && line.find_first_not_of(" \t") == *i)
+			{
+				stmtParenDepth = parenDepth;
+				stmtParenHeaderBase = headerStack->size();
+				stmtParenBraceLevel = parenDepthStack->size();
+			}
+			headerStack->emplace_back(newHeader);
+			isContinuation = false;
+			// 'if consteval' has no paren that would end the conditional,
+			// the following brace always opens a block
+			if (newHeader == &ASResource::AS_IF
+			        && findConstevalConditionEnd(line, *i + newHeader->length()) != std::string_view::npos)
+			{
+				isInConstevalCondition = true;
+			}
+			else if (!indexOf(*nonParenHeaders, newHeader).has_value())
+			{
+				isInConditional = true;
+			}
+			lastLineHeader = newHeader;
+		}
+		else
+			isInHeader = false;
+
+		*i += newHeader->length() - 1;
+
+		return false;
+	}  // newHeader != nullptr
+
+	if (findHeader(line, *i, preCommandHeaders.get()) != nullptr)
+		// must be after function arguments
+		if (prevNonSpaceCh == ')')
+			foundPreCommandHeader = true;
+
+	// Objective-C NSException macros are preCommandHeaders
+	if (isObjCStyle() && findKeyword(line, *i, ASResource::AS_NS_DURING))
+		foundPreCommandMacro = true;
+	if (isObjCStyle() && findKeyword(line, *i, ASResource::AS_NS_HANDLER))
+		foundPreCommandMacro = true;
+
+	//https://sourceforge.net/p/astyle/bugs/353/
+	// new is ending the line?
+	if (isJavaStyle() && findKeyword(line, *i, ASResource::AS_NEW) && line.length() - 3 == *i)
+	{
+		headerStack->emplace_back(&ASResource::AS_FIXED); // needs to be something which will not match - need to define a token which will never match
+	}
+
+	//https://sourceforge.net/p/astyle/bugs/550/
+	//enum can be function return value
+	if (parenDepth == 0 && findKeyword(line, *i, ASResource::AS_ENUM) && line.find_first_of(ASResource::AS_OPEN_PAREN, *i) == std::string::npos)
+	{
+		isInEnum = true;
+	}
+
+	if (parenDepth == 0 && (findKeyword(line, *i, ASResource::AS_TYPEDEF_STRUCT) || findKeyword(line, *i, ASResource::AS_STRUCT)) && line.find_first_of(ASResource::AS_SEMICOLON, *i) == std::string::npos)
+	{
+		isInStruct = true;
+		isInTemplate = false;
+		bracesNestingLevelOfStruct = bracesNestingLevel;
+	}
+
+	// avoid regression with neovim test dataset
+	if (parenDepth == 0 && findKeyword(line, *i, ASResource::AS_UNION) )
+	{
+		isInStruct = false;
+	}
+
+	if (isSharpStyle() && findKeyword(line, *i, ASResource::AS_LET))
+		isInLet = true;
+
+	return true;
+}
+
+bool ASBeautifier::isNumericVariable(std::string_view word) const
+{
+	if (word == "bool"
+	        || word == "int"
+	        || word == "void"
+	        || word == "char"
+	        || word == "long"
+	        || word == "unsigned"
+	        || word == "short"
+	        || word == "double"
+	        || word == "float"
+	        || (word.length() >= 4     // check end of word for _t
+	            && word.compare(word.length() - 2, 2, "_t") == 0)
+
+	        || word == "BOOL"
+	        || word == "DWORD"
+	        || word == "HWND"
+	        || word == "INT"
+	        || word == "LPSTR"
+	        || word == "VOID"
+	        || word == "LPVOID"
+	        || word == "wxFontEncoding"
+	   )
+		return true;
+	return false;
+}
+
+
+bool ASBeautifier::lineStartsWithNumericType(std::string_view line) const
+{
+	size_t firstCharOfLine = line.find_first_not_of(" \t");
+	if (firstCharOfLine != std::string::npos && isCStyle())
+	{
+		size_t endOfWord = line.find_first_of(" \t", firstCharOfLine + 1);
+		std::string_view word = line.substr(firstCharOfLine, endOfWord - firstCharOfLine);
+		return isNumericVariable(word);
+	}
+	return false;
+}
+
+/**
+ * check if the last beautified line is a block comment continuation line
+ * which keeps its original indent (comment does not open the line).
+ *
+ * @return        true if the line was not indented.
+ */
+bool ASBeautifier::isBlockCommentNoBeautify() const
+{
+	return blockCommentNoBeautify;
+}
+
+/**
+ * check if the beautifier is within a *INDENT-OFF* block.
+ * The state is set when the *INDENT-OFF* line is beautified
+ * and cleared after the *INDENT-ON* line is beautified.
+ *
+ * @return        true if indentation is turned off.
+ */
+bool ASBeautifier::isInIndentOffMode() const
+{
+	return isIndentModeOff;
+}
+
+bool ASBeautifier::isGitConflictMarker(std::string_view line) const
+{
+	if (isInComment || isInPreprocessorComment)
+		return false;
+
+	size_t firstCharOfLine = line.find_first_not_of(" \t");
+	if (firstCharOfLine == std::string::npos)
+		return false;
+
+	std::string_view trimmedLine = line.substr(firstCharOfLine);
+
+	// Check for git conflict markers
+	if (trimmedLine.length() >= 7)
+	{
+		if (trimmedLine.substr(0, 7) == ASResource::AS_OPEN_CONFLICT ||
+		    trimmedLine.substr(0, 7) == ASResource::AS_MIDDLE_CONFLICT ||
+			trimmedLine.substr(0, 7) == ASResource::AS_CLOSE_CONFLICT)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+bool ASBeautifier::handleColonSection(std::string_view line, size_t* i, bool tabIncrementIn, char* ch)
+{
+	if (line.length() > *i + 1 && line[*i + 1] == ':') // look for ::
+	{
+		++*i;
+		return false;
+	}
+	else if (questionMarkCount > 0)		// NOLINT
+	{
+		// the ':' of a ?: sequence, do nothing special
+		// #609 consume the '?' so it is not restored after a following block
+		--questionMarkCount;
+	}
+	else if (parenDepth > 0)
+	{
+		// found a 'for' loop or an objective-C statement
+		// so do nothing special
+	}
+	else if (isInEnum)
+	{
+		// found an enum with a base-type
+		isInEnumTypeID = true;
+		if (*i == 0){
+			indentCount += classInitializerIndents;
+			// logIndent(34);
+		}
+
+	}
+	else if ((isCStyle() || isSharpStyle())
+	         && !isInCase
+	         && (prevNonSpaceCh == ')' || foundPreCommandHeader))
+	{
+		// found a 'class' c'tor initializer
+		isInClassInitializer = true;
+		registerContinuationIndentColon(line, *i, tabIncrementIn);
+		if (*i == 0){
+			indentCount += classInitializerIndents;
+			// logIndent(35);
+		}
+
+	}
+
+	else if (isInClassHeader || isInObjCInterface)
+	{
+		// is in a 'class A : public B' definition
+		isInClassHeaderTab = true;
+		registerContinuationIndentColon(line, *i, tabIncrementIn);
+	}
+	else if (isInAsm || isInAsmOneLine || isInAsmBlock)
+	{
+		// do nothing special
+	}
+	else if (isDigit(peekNextChar(line, *i)) || lineStartsWithNumericType(line))
+	{
+		// found a bit field - do nothing special
+	}
+	// SF585 + GL91
+	else if (isCStyle() && (isInClass || isInStruct) && prevNonSpaceCh != ')' && !isInCase)
+	{
+		// found a 'private:' or 'public:' inside a class definition
+		--indentCount;
+		// logIndent(36);
+		if (modifierIndent)
+			spaceIndentCount += (indentLength / 2);
+	}
+	// SF585
+	else if (isCStyle() && !isInClass && !isInStruct
+	         && headerStack->size() >= 2
+	         && (*headerStack)[headerStack->size() - 2] == &ASResource::AS_CLASS
+	         && (*headerStack)[headerStack->size() - 1] == &ASResource::AS_OPEN_BRACE)
+	{
+		// found a 'private:' or 'public:' inside a class definition
+		// and on the same line as the class opening brace
+		// do nothing
+	}
+	else if (isJavaStyle() && lastLineHeader == &ASResource::AS_FOR)
+	{
+		// found a java for-each statement
+		// so do nothing special
+	}
+	// do not trigger this in class definitions https://gitlab.com/saalen/astyle/-/issues/4
+	else if (isInStruct && !isInCase)
+	{
+		if (*i == 0){
+			indentCount += classInitializerIndents;
+			// logIndent(37);
+		}
+
+	}
+	else
+	{
+		currentNonSpaceCh = ';'; // so that braces after the ':' will appear as block-openers
+		char peekedChar = peekNextChar(line, *i);
+		if (isInCase)
+		{
+			isInCase = false;
+			*ch = ';'; // from here on, treat char as ';'
+		}
+		else if (isCStyle() || (isSharpStyle() && peekedChar == ';'))
+		{
+			// is in a label (e.g. 'label1:')
+			if (labelIndent)
+				--indentCount; // unindent label by one indent
+			else if (!lineBeginsWithOpenBrace){
+				indentCount = 0; // completely flush indent to left
+				// logIndent(38);
+			}
+
+		}
+	}
+	return true;
+}
+
+
+void ASBeautifier::handleEndOfStatement(size_t i, bool *closingBraceReached, char* ch)
+{
+	int questionMarkCountAfterBlock = 0;	// a block like a lambda body does not end a ?: sequence
+	isInAssignment = isInInitializerList = false;
+	quoteContinuationIndent = 0;
+	if (*ch == '}')
+	{
+		// Improved lambda end handling with depth tracking
+		if (!lambdaDepthStack->empty()
+		        && lambdaBraceDepthStack->back() == braceBlockStateStack->size())
+		{
+			// this brace closes a lambda body
+			popLambda();
+			lambdaDepth--;
+			if (lambdaDepthStack->empty())
+			{
+				lambdaDepth = 0;
+				lambdaIndicator = false;
+			}
+		}
+
+		// first check if this '}' closes a previous block, or a static array...
+		if (braceBlockStateStack->size() > 1)
+		{
+			bool braceBlockState = braceBlockStateStack->back();
+			braceBlockStateStack->pop_back();
+			lambdaBodyStateStack->pop_back();
+			if (!braceBlockState)
+			{
+				if (!continuationIndentStackSizeStack->empty())
+				{
+					// this brace is a static array
+					popLastContinuationIndent();
+					parenDepth--;
+					if (i == 0)
+						shouldIndentBracedLine = false;
+
+					if (!parenIndentStack->empty())
+					{
+						int poppedIndent = parenIndentStack->back();
+						parenIndentStack->pop_back();
+						if (i == 0)
+							spaceIndentCount = poppedIndent;
+					}
+				}
+				return;
+			}
+		}
+
+		// this brace is block closer...
+
+		++lineClosingBlocksNum;
+
+		bool isParenBlockSaved = !parenDepthStack->empty()
+		                         && !parenBlockStateStack->empty()
+		                         && parenBlockStateStack->back().isSaved;
+		if (isParenBlockSaved)
+		{
+			ParenBlockState& saved = parenBlockStateStack->back();
+			*continuationIndentStack = std::move(saved.continuationIndents);
+			*continuationIndentStackSizeStack = std::move(saved.continuationIndentSizes);
+			isInClassInitializer = saved.isInClassInitializer;
+			isInClassHeaderTab = saved.isInClassHeaderTab;
+		}
+		else if (!continuationIndentStackSizeStack->empty())
+			popLastContinuationIndent();
+
+		// the closing brace of a 'new' initializer within parens aligns with its opening brace
+		int closingBraceSpaceIndent = blockSpaceIndent;
+		if (!parenDepthStack->empty())
+		{
+			parenDepth = parenDepthStack->back();
+			parenDepthStack->pop_back();
+			if (!parenBlockStateStack->empty())
+			{
+				blockSpaceIndent = parenBlockStateStack->back().prevBlockSpaceIndent;
+				parenBlockStateStack->pop_back();
+			}
+			isContinuation = blockStatementStack->back();
+			blockStatementStack->pop_back();
+			if (!blockConditionalStack->empty())
+			{
+				isInConditional = blockConditionalStack->back();
+				blockConditionalStack->pop_back();
+			}
+			if (!blockQuestionStack->empty())
+			{
+				questionMarkCountAfterBlock = blockQuestionStack->back();
+				blockQuestionStack->pop_back();
+			}
+
+			if (isContinuation)
+				blockTabCount--;
+		}
+
+		*closingBraceReached = true;
+		if (i == 0)
+			spaceIndentCount = closingBraceSpaceIndent;
+		isInAsmBlock = isInAsmBlockBody = false;
+		isInAsm = isInAsmOneLine = isInQuote = isInTemplate = false;	// close these just in case
+
+		//isInStruct = bracesNestingLevel <= 0;
+		if (!bracesNestingLevelOfStruct || !bracesNestingLevel || (bracesNestingLevelOfStruct > 0 && bracesNestingLevel <= bracesNestingLevelOfStruct)) {
+			isInStruct = false;
+		}
+
+		std::optional<int> headerPlace = indexOf(*headerStack, &ASResource::AS_OPEN_BRACE);
+		if (headerPlace.has_value())
+		{
+			const std::string* popped = headerStack->back();
+
+			while (popped != &ASResource::AS_OPEN_BRACE)
+			{
+				headerStack->pop_back();
+				popped = headerStack->back();
+			}
+			headerStack->pop_back();
+			while (!switchCaseStack.empty() && switchCaseStack.back().first > headerStack->size())
+				switchCaseStack.pop_back();
+			while (!externCBraceLevels.empty() && externCBraceLevels.back() > headerStack->size())
+				externCBraceLevels.pop_back();
+
+			if (headerStack->empty())
+				g_preprocessorCppExternCBrace = 0;
+
+			// do not indent namespace brace unless namespaces are indented
+			// do not indent extern "C" brace unless extern "C" blocks are indented
+			if (!headerStack->empty()
+			        && ((!namespaceIndent
+			             && ((*headerStack).back() == &ASResource::AS_NAMESPACE
+			                 || (*headerStack).back() == &ASResource::AS_MODULE))
+			            || (*headerStack).back() == &ASResource::AS_EXTERN)
+			        && i == 0)		// must be the first brace on the line
+				shouldIndentBracedLine = false;
+
+			if (!tempStacks->empty())
+				tempStacks->pop_back();
+		}
+
+		*ch = ' '; // needed due to cases such as '}else{', so that headers ('else' in this case) will be identified...
+	}	// ch == '}'
+
+	/*
+		* Create a temporary snapshot of the current block's header-list in the
+		* uppermost inner stack in tempStacks, and clear the headerStack up to
+		* the beginning of the block.
+		* Thus, the next future statement will think it comes one indent past
+		* the block's '{' unless it specifically checks for a companion-header
+		* (such as a previous 'if' for an 'else' header) within the tempStacks,
+		* and recreates the temporary snapshot by manipulating the tempStacks.
+		*/
+	// a block closed within parens (e.g. a lambda in 'if (...)') does not end the header's statement
+	// SF #593 except a block of a statement within statement parens (e.g. 'try { }' in a macro argument)
+	if (!(*closingBraceReached && parenDepth > 0
+	        && !(activeStmtParenDepth() > 0 && parenDepth == stmtParenDepth)))
+	{
+		if (!tempStacks->back()->empty())
+			while (!tempStacks->back()->empty())
+				tempStacks->back()->pop_back();
+		// SF #617 a statement within statement parens does not end the headers outside of them
+		while (!headerStack->empty() && headerStack->back() != &ASResource::AS_OPEN_BRACE
+		        && !(activeStmtParenDepth() > 0 && headerStack->size() <= stmtParenHeaderBase))
+		{
+			tempStacks->back()->emplace_back(headerStack->back());
+			headerStack->pop_back();
+		}
+	}
+
+	if (parenDepth == 0 && *ch == ';')
+	{
+		isInExternCHeader = false;	// 'extern "C"' without a block
+		isContinuation = false;
+		isInClassInitializer = false;
+
+		while (!lambdaBraceDepthStack->empty() && lambdaBraceDepthStack->back() == 0)
+			popLambda();
+
+		if (lambdaDepth <= 1 || (lastLambdaDepth == lambdaDepth && lambdaDepthStack->size() == 0)){
+			lambdaIndicator = false;
+			lambdaDepth = 0;
+		}
+
+		lastLambdaDepth = lambdaDepth;
+	}
+
+	if (isInObjCMethodDefinition)
+	{
+		objCColonAlignSubsequent = 0;
+		isImmediatelyPostObjCMethodDefinition = true;
+	}
+
+	previousLastLineHeader = nullptr;
+	isInClassHeader = false;		// for 'friend' class
+	isInEnum = false;
+	isInEnumTypeID = false;
+
+	questionMarkCount = questionMarkCountAfterBlock;
+	isInTemplate = false;
+	isInObjCInterface = false;
+	foundPreCommandHeader = false;
+	foundPreCommandMacro = false;
+	squareBracketCount = 0;
+}
+
+void ASBeautifier::handleParens(std::string_view line, size_t i, bool tabIncrementIn, bool * isInOperator, char ch)
+{
+
+	// GL28 xx
+	if (ch == '(' || ch == '[')
+	{
+		*isInOperator = false;
+		// if have a struct header, this is a declaration not a definition
+		if (ch == '('
+		        && !headerStack->empty()
+		        && headerStack->back() == &ASResource::AS_STRUCT)
+		{
+			headerStack->pop_back();
+			isInClassHeader = false;
+
+			if (line.find("struct ", 0) > i)        // if not on this line #526, GH #12
+				indentCount -= classInitializerIndents;
+			indentCount = std::max(0, indentCount);
+		}
+
+		if (parenDepth == 0)
+		{
+			// do not use emplace_back on vector<bool> until supported by macOS
+			parenStatementStack->push_back(isContinuation);
+			isContinuation = true;
+		}
+		parenDepth++;
+		if (ch == '[')
+		{
+			++squareBracketCount;
+			// #606 a '[' not following a name, ']' or ')' starts a lambda capture, not a subscript
+			isLastSquareBracketLambda = isCStyle()
+			                            && !isLegalNameChar(prevNonSpaceCh)
+			                            && prevNonSpaceCh != ']'
+			                            && prevNonSpaceCh != ')';
+			// the matching ']' ends the capture, a following '{' opens the lambda body;
+			// '[[' starts an attribute, not a capture
+			size_t prevCodePos = i > 0 ? line.find_last_not_of(" \t", i - 1) : std::string_view::npos;
+			bool isAfterReturn = prevCodePos != std::string_view::npos && prevCodePos >= 5
+			                     && line.compare(prevCodePos - 5, 6, "return") == 0
+			                     && (prevCodePos == 5 || !isLegalNameChar(line[prevCodePos - 6]));
+			if ((isLastSquareBracketLambda || (isCStyle() && isAfterReturn)) && !isObjCStyle()
+			        && prevNonSpaceCh != '[' && peekNextChar(line, i) != '[')
+				lambdaCaptureParenDepth = parenDepth;
+			// #525 Maybe check for opening brace in the line
+			if (squareBracketCount == 1 && isObjCStyle() && line.find('{', i + 1 ) == std::string::npos)
+			{
+				isInObjCMethodCall = true;
+				isInObjCMethodCallFirst = true;
+			}
+
+			// #121 - Improved lambda detection
+			if (isCStyle() && attemptLambdaIndentation)
+			{
+				// Check for lambda capture list patterns
+				bool isLambdaCapture = false;
+
+				// More robust lambda detection conditions
+				if (prevNonSpaceCh == '=' || prevNonSpaceCh == '(' || prevNonSpaceCh == ','
+					|| prevNonSpaceCh == '{' || prevNonSpaceCh == ';' || prevNonSpaceCh == ':')
+				{
+					isLambdaCapture = true;
+				}
+				// Check for lambda after assignment operators
+				else if (!isLegalNameChar(prevNonSpaceCh) && prevNonSpaceCh != ']' && prevNonSpaceCh != ')')
+				{
+					isLambdaCapture = true;
+				}
+				// Check for lambda in return statements
+				else if (prevNonSpaceCh == 'n' && i >= 6 && line.substr(i-6, 6) == "return")
+				{
+					isLambdaCapture = true;
+				}
+
+				// '[[' starts an attribute, not a capture list
+				if (prevNonSpaceCh == '[' || peekNextChar(line, i) == '[')
+					isLambdaCapture = false;
+
+				if (isLambdaCapture)
+				{
+					lambdaIndicator = true;
+					lambdaDepth++;
+
+					// the column is relative to the line, so add the offset of enclosing lambdas
+					// and the continuation indent of the line (e.g. '| transform([](...)' in a pipeline)
+					lambdaDepthStack->push_back(static_cast<int>(i) + lambdaStartIndent + spaceIndentCount);
+					lambdaParenDepthStack->push_back(parenDepth - 1);	// depth outside the '['
+					lambdaBraceDepthStack->push_back(0);	// body brace not yet seen
+				}
+			}
+		}
+
+		continuationIndentStackSizeStack->emplace_back(continuationIndentStack->size());
+		if (currentHeader != nullptr)
+			registerContinuationIndent(line, i, spaceIndentCount, tabIncrementIn, minConditionalIndent, true);
+		else if (!isInObjCMethodDefinition
+		         //&& xxxCondition && shouldForceTabIndentation  // only count one opening parentheses per line #498
+		        )
+			registerContinuationIndent(line, i, spaceIndentCount, tabIncrementIn, 0, true);
+	}
+	else if (ch == ')' || ch == ']')
+	{
+		if (ch == ']')
+			--squareBracketCount;
+
+		if (squareBracketCount <= 0)
+		{
+			squareBracketCount = 0;
+			if (isInObjCMethodCall)
+				isImmediatelyPostObjCMethodCall = true;
+		}
+		foundPreCommandHeader = false;
+		if (ch == ']' && parenDepth == lambdaCaptureParenDepth)
+		{
+			isInLambdaIntroducer = true;
+			lambdaIntroducerParenDepth = parenDepth - 1;
+			lambdaCaptureParenDepth = -1;
+		}
+		parenDepth--;
+		if (isInLambdaIntroducer && parenDepth < lambdaIntroducerParenDepth)
+			isInLambdaIntroducer = false;
+		if (parenDepth < newKeywordParenDepth)
+			newKeywordParenDepth = -1;
+
+		while (!lambdaBraceDepthStack->empty() && lambdaBraceDepthStack->back() == 0
+		        && lambdaParenDepthStack->back() > parenDepth)
+			popLambda();
+
+		if (parenDepth == 0)
+		{
+			if (!parenStatementStack->empty())      // in case of unmatched closing parens
+			{
+				isContinuation = parenStatementStack->back();
+				parenStatementStack->pop_back();
+			}
+			isInAsm = false;
+			isInConditional = false;
+		}
+
+		// SF #617 a closing paren at the level of statement parens ends the header condition,
+		// closing the statement parens drops the headers of an unterminated statement
+		if (activeStmtParenDepth() > 0)
+		{
+			if (parenDepth == stmtParenDepth)
+				isInConditional = false;
+			else if (parenDepth < stmtParenDepth)
+			{
+				while (headerStack->size() > stmtParenHeaderBase
+				        && headerStack->back() != &ASResource::AS_OPEN_BRACE)
+					headerStack->pop_back();
+				isInConditional = false;
+				stmtParenDepth = 0;
+			}
+		}
+
+		if (!continuationIndentStackSizeStack->empty())
+		{
+			popLastContinuationIndent();
+
+			if (!parenIndentStack->empty())
+			{
+				int poppedIndent = parenIndentStack->back();
+				parenIndentStack->pop_back();
+
+				if (i == 0)
+					spaceIndentCount = poppedIndent;
+			}
+		}
+	}
+}
+
+void ASBeautifier::handleClosingParen(std::string_view line, size_t i, bool tabIncrementIn)
+{
+	// first, check if '{' is a block-opener or a static-array opener
+
+	// #606 isNonInStatementArray may still be set by an enclosing brace (e.g. a lambda body
+	// like 'f([&]\n{'), so it must not turn an inline brace-init like 'Type{1, 2}' into a block
+	size_t nextCodePos = line.find_first_not_of(" \t", i + 1);
+	bool isInlineBraceInit = isCStyle()
+	                         && (isLegalNameChar(prevNonSpaceCh) || prevNonSpaceCh == '>')
+	                         && i > line.find_first_not_of(" \t")
+	                         && nextCodePos != std::string::npos
+	                         && line.compare(nextCodePos, 2, "//") != 0
+	                         && line.compare(nextCodePos, 2, "/*") != 0;
+
+	// the body of a lambda like '[](int n) -> int {', '[]() mutable {' or 'return [x] {';
+	// a '[] {' within parens is left to the existing checks
+	bool isLambdaBodyBrace = isInLambdaIntroducer
+	                         && parenDepth == lambdaIntroducerParenDepth
+	                         && (prevNonSpaceCh != ']' || parenDepth == 0);
+	isInLambdaIntroducer = false;
+
+	// the brace follows a 'new' expression at the current paren level, e.g. 'f(new Bar()\n{'
+	bool isNewInitializerBrace = (isJavaStyle() || isSharpStyle())
+	                             && parenDepth > 0
+	                             && parenDepth == newKeywordParenDepth;
+
+	// #308 a nested array within an argument list like 'f(a, { {' is not a block
+	bool isNestedArrayArgument = parenDepth > 0 && i > line.find_first_not_of(" \t");
+
+	// SF #147 a nested array element starting a continuation line of an array brace
+	// that is not a block, like 'x = { 0, 1,\n {6, 7 },', keeps the array alignment.
+	// In JavaScript such a brace within brackets or parens is always an object literal.
+	bool isNestedArrayElement = parenDepth > 0
+	                            && i == line.find_first_not_of(" \t")
+	                            && ((prevNonSpaceCh == ',' && !braceBlockStateStack->back())
+	                                || (isJSStyle()
+	                                    && (prevNonSpaceCh == ',' || prevNonSpaceCh == '['
+	                                        || prevNonSpaceCh == '(')));
+
+	bool isBlockOpener =((prevNonSpaceCh == '{' && braceBlockStateStack->back())
+	                      || prevNonSpaceCh == '}'
+	                      || prevNonSpaceCh == ')'
+	                      || prevNonSpaceCh == ';'
+	                      || (peekNextChar(line, i) == '{' && !isNestedArrayArgument)
+	                      || isInTrailingReturnType
+	                      || isInConstevalCondition
+	                      || isLambdaBodyBrace
+	                      || foundPreCommandHeader
+	                      || foundPreCommandMacro
+	                      || isInClassHeader
+	                      || (isInClassInitializer && !isLegalNameChar(prevNonSpaceCh))
+	                      || (isNonInStatementArray && !isInClassInitializer && !isInlineBraceInit
+	                          && !isNestedArrayElement)
+	                      || isInObjCMethodDefinition
+	                      || isInObjCInterface
+	                      || isSharpAccessor
+	                      || isSharpDelegate
+	                      || isInExternC
+	                      || isInAsmBlock
+	                      //|| getNextWord(line, i) == ASResource::AS_NEW // #487
+	                      || (isInDefine
+	                          && (prevNonSpaceCh == '(' || prevNonSpaceCh == '='
+	                              || isLegalNameChar(prevNonSpaceCh))));
+
+	if (isInObjCMethodDefinition)
+	{
+		objCColonAlignSubsequent = 0;
+		isImmediatelyPostObjCMethodDefinition = true;
+		if (lineBeginsWithOpenBrace)		// for run-in braces
+			clearObjCMethodDefinitionAlignment();
+	}
+
+	// !isInStruct omitted: fix for https://gitlab.com/saalen/astyle/-/issues/3
+	if (!isBlockOpener && !isContinuation && !isInClassInitializer && !isInEnum /*&& !isInStruct*/)
+	{
+		if (isTopLevel())
+			isBlockOpener = true;
+	}
+
+	// GL28 fix initializer lists like x({a.x=0;})
+	// https://gitlab.com/saalen/astyle/-/work_items/108
+	// direct-list-init like 'A var_a { ... }': prev char ends an identifier
+	// or template/array close, and we are not inside a class/enum header, a
+	// control-flow header (do/try/else/...), or a class initializer.
+	// Also exclude block-scope openers like 'namespace xxx {' or 'extern "C" {'
+	// where the brace opens a scope rather than initializing a variable.
+	// For extern "C", prevNonSpaceCh is not reliable here: it is not updated
+	// while scanning the quoted "C" token, so it still holds a stale legal
+	// identifier character left over from 'extern', which would otherwise
+	// make isDirectBraceInit true below.
+	bool isPrevHeaderBlockScope = (!headerStack->empty()
+	                               && (headerStack->back() == &ASResource::AS_NAMESPACE
+	                                   || headerStack->back() == &ASResource::AS_MODULE))
+	                              || isInExternC;
+
+	bool isDirectBraceInit = isCStyle() && isBlockOpener
+	                         && (isLegalNameChar(prevNonSpaceCh)
+	                             || prevNonSpaceCh == '>'
+	                             || (prevNonSpaceCh == ']' && !isLastSquareBracketLambda))
+	                         && !isInClassHeader
+	                         && !isInClassInitializer
+	                         && !isInEnum
+	                         && !isPrevHeaderBlockScope
+	                         && !foundPreCommandHeader   // added #112
+	                         && !isLambdaBodyBrace
+	                         && currentHeader == nullptr;
+
+	isInInitializerList = isCStyle() && isBlockOpener && (prevNonSpaceCh == '(' || prevNonSpaceCh == '=' || isDirectBraceInit);
+
+	if (!isBlockOpener && currentHeader != nullptr)
+	{
+		for (const std::string* const nonParenHeader : *nonParenHeaders)
+			if (currentHeader == nonParenHeader)
+			{
+				isBlockOpener = true;
+				break;
+			}
+	}
+
+	// do not use emplace_back on vector<bool> until supported by macOS
+	braceBlockStateStack->push_back(isBlockOpener);
+	// a lambda body like '[&] {' or '[](int n) mutable -> int {' contains statements,
+	// even if the formatter treats its brace as an array brace
+	lambdaBodyStateStack->push_back(isCStyle() && isBlockOpener
+	                               && (isLambdaBodyBrace || (prevNonSpaceCh == ']' && isLastSquareBracketLambda)));
+
+	// the first brace after a lambda capture opens the lambda body
+	if (!lambdaBraceDepthStack->empty() && lambdaBraceDepthStack->back() == 0
+	        && lambdaParenDepthStack->back() == parenDepth)
+		lambdaBraceDepthStack->back() = braceBlockStateStack->size();
+
+	if (!isBlockOpener)
+	{
+		continuationIndentStackSizeStack->emplace_back(continuationIndentStack->size());
+		registerContinuationIndent(line, i, spaceIndentCount, tabIncrementIn, 0, true);
+		// SF #147 the closing brace of a nested element aligns with its opening brace,
+		// also when the formatter has made it a run-in brace
+		if (isNestedArrayElement && i == 0 && !parenIndentStack->empty())
+			parenIndentStack->back() = spaceIndentCount;
+		parenDepth++;
+		if (i == 0)
+			shouldIndentBracedLine = false;
+		isInEnumTypeID = false;
+
+		return ;
+	}
+
+	if (isBlockOpener && lambdaDepth){
+		lambdaDepth++;
+	}
+
+	// this brace is a block opener...
+
+	++lineOpeningBlocksNum;
+
+	if (isInClassInitializer || isInEnumTypeID)
+	{
+		// decrease tab count if brace is broken
+		if (lineBeginsWithOpenBrace)
+		{
+			indentCount -= classInitializerIndents;
+			// logIndent(41);
+			// decrease one more if an empty class
+			if (!headerStack->empty()
+			        && (*headerStack).back() == &ASResource::AS_CLASS)
+			{
+				int nextChar = getNextProgramCharDistance(line, i);
+				if ((int) line.length() > nextChar && line[nextChar] == '}'){
+					--indentCount;
+					// logIndent(42);
+				}
+
+			}
+		}
+	}
+
+	if (isInObjCInterface)
+	{
+		isInObjCInterface = false;
+		if (lineBeginsWithOpenBrace){
+			--indentCount;
+			// logIndent(43);
+		}
+
+	}
+
+	if (braceIndent && !namespaceIndent && !headerStack->empty()
+	        && ((*headerStack).back() == &ASResource::AS_NAMESPACE
+	            || (*headerStack).back() == &ASResource::AS_MODULE))
+	{
+		shouldIndentBracedLine = false;
+		--indentCount;
+		// logIndent(44);
+	}
+	// SF #162: an extern "C" brace has no header indent to remove,
+	// the headerStack may be empty for a top level extern "C" brace
+	else if (braceIndent && isUnindentedExternCBrace())
+		shouldIndentBracedLine = false;
+
+	// an indentable struct is treated like a class in the header stack
+	if (!headerStack->empty()
+	        && (*headerStack).back() == &ASResource::AS_STRUCT
+	        && isInIndentableStruct)
+		(*headerStack).back() = &ASResource::AS_CLASS;
+
+	// is a brace inside a paren?
+	parenDepthStack->emplace_back(parenDepth);
+	// a block within parens (e.g. a lambda argument) must not lose the state
+	// of the enclosing statement, it is restored at the closing brace
+	ParenBlockState parenBlockState;
+	if (parenDepth > 0)
+	{
+		parenBlockState.isSaved = true;
+		parenBlockState.continuationIndents = *continuationIndentStack;
+		parenBlockState.continuationIndentSizes = *continuationIndentStackSizeStack;
+		parenBlockState.isInClassInitializer = isInClassInitializer;
+		parenBlockState.isInClassHeaderTab = isInClassHeaderTab;
+	}
+	parenBlockState.prevBlockSpaceIndent = blockSpaceIndent;
+	parenBlockStateStack->emplace_back(std::move(parenBlockState));
+	// do not use emplace_back on vector<bool> until supported by macOS
+	blockStatementStack->push_back(isContinuation);
+	blockConditionalStack->push_back(isInConditional);
+	blockQuestionStack->push_back(questionMarkCount);
+	isInConditional = false;
+
+	if (!continuationIndentStack->empty())
+	{
+		// completely purge the continuationIndentStack
+		while (!continuationIndentStack->empty())
+			popLastContinuationIndent();
+		if (isInClassInitializer || isInClassHeaderTab)
+		{
+			if (lineBeginsWithOpenBrace || lineBeginsWithComma)
+				spaceIndentCount = blockSpaceIndent;
+		}
+		else if (lineBeginsWithOpenBrace)
+			spaceIndentCount = blockSpaceIndent;
+	}
+
+	// #478 a C#/Java object initializer or anonymous class like 'f(a,\n new Bar()\n{'
+	// keeps the indent of the 'new' argument instead of falling back to the statement
+	if (isNewInitializerBrace)
+	{
+		blockSpaceIndent = newKeywordSpaceIndent;
+		if (lineBeginsWithOpenBrace)
+			spaceIndentCount = blockSpaceIndent;
+	}
+	newKeywordParenDepth = -1;
+
+	blockTabCount += (isContinuation ? 1 : 0);
+	// SF #617: any extern "C" block, indented or not, also within '#ifdef __cplusplus'
+	bool isExternCBrace = isInExternCHeader || g_preprocessorCppExternCBrace == 3;
+	// SF #162: an extern "C" block is not indented like a namespace block
+	if (isUnindentedExternCBrace())
+		headerStack->emplace_back(&ASResource::AS_EXTERN);
+	isInExternCHeader = false;
+	if (g_preprocessorCppExternCBrace == 3)
+		++g_preprocessorCppExternCBrace;
+	parenDepth = 0;
+	isInTrailingReturnType = false;
+	isInConstevalCondition = false;
+	isInClassHeader = false;
+	isInClassHeaderTab = false;
+	isInClassInitializer = false;
+	isInEnumTypeID = false;
+	isContinuation = false;
+	questionMarkCount = 0;
+	isInLet = false;
+	foundPreCommandHeader = false;
+	foundPreCommandMacro = false;
+	isInExternC = false;
+
+	tempStacks->emplace_back(std::make_unique<std::vector<const std::string*>>());
+	bool isSwitchBlock = !headerStack->empty() && headerStack->back() == &ASResource::AS_SWITCH;
+	headerStack->emplace_back(&ASResource::AS_OPEN_BRACE);
+	if (isExternCBrace)
+		externCBraceLevels.emplace_back(headerStack->size());
+	if (isSwitchBlock)
+		switchCaseStack.emplace_back(headerStack->size(), false);
+	lastLineHeader = &ASResource::AS_OPEN_BRACE;
+}
+
+void ASBeautifier::handlePotentialHeaderSection(std::string_view line, size_t* i, bool tabIncrementIn, bool *isInOperator)
+{
+	// check for preBlockStatements in C/C++ ONLY if not within parentheses
+	// (otherwise 'struct XXX' statements would be wrongly interpreted...)
+	if (!isInTemplate && !(isCStyle() && parenDepth > 0))
+	{
+		const std::string* newHeader = findHeader(line, *i, preBlockStatements.get());
+		// CORBA IDL module
+		if (newHeader == &ASResource::AS_MODULE)
+		{
+			char nextChar = peekNextChar(line, *i + newHeader->length() - 1);
+			if (prevNonSpaceCh == ')' || !isalpha(nextChar))
+				newHeader = nullptr;
+		}
+
+		if (newHeader != nullptr
+		        && !(isCStyle() && newHeader == &ASResource::AS_CLASS && (isInEnum || isInStruct))	// is not 'enum class'
+		        && !(isCStyle() && newHeader == &ASResource::AS_INTERFACE			// CORBA IDL interface
+		             && (headerStack->empty()
+		                 || headerStack->back() != &ASResource::AS_OPEN_BRACE)))
+		{
+			if (!isSharpStyle())
+				headerStack->emplace_back(newHeader);
+			// do not need 'where' in the headerStack
+			// do not need second 'class' statement in a row
+			else if (!(newHeader == &ASResource::AS_WHERE
+			           || ((newHeader == &ASResource::AS_CLASS || newHeader == &ASResource::AS_STRUCT)
+			               && !headerStack->empty()
+			               && (headerStack->back() == &ASResource::AS_CLASS
+			                   || headerStack->back() == &ASResource::AS_STRUCT))))
+				headerStack->emplace_back(newHeader);
+
+			if (!headerStack->empty())
+			{
+				if ((*headerStack).back() == &ASResource::AS_CLASS
+				        || (*headerStack).back() == &ASResource::AS_STRUCT
+				        || (*headerStack).back() == &ASResource::AS_INTERFACE)
+				{
+					isInClassHeader = true;
+				}
+				else if ((*headerStack).back() == &ASResource::AS_NAMESPACE
+				         || (*headerStack).back() == &ASResource::AS_MODULE)
+				{
+					// remove continuationIndent from namespace
+					if (!continuationIndentStack->empty())
+						continuationIndentStack->pop_back();
+					isContinuation = false;
+				}
+			}
+
+			*i += newHeader->length() - 1;
+			return;
+		}
+	}
+	const std::string* foundIndentableHeader = findHeader(line, *i, indentableHeaders.get());
+
+	if (foundIndentableHeader != nullptr)
+	{
+		// must bypass the header before registering the in statement
+		*i += foundIndentableHeader->length() - 1;
+		if (!*isInOperator && !isInTemplate && !isInNonInStatementArray())
+		{
+			registerContinuationIndent(line, *i, spaceIndentCount, tabIncrementIn, 0, false);
+			isContinuation = true;
+		}
+		return;
+	}
+
+	if (isCStyle() && findKeyword(line, *i, ASResource::AS_OPERATOR))
+		*isInOperator = true;
+
+	if (isCStyle() && findKeyword(line, *i, ASResource::AS_EXTERN))
+	{
+		size_t linkagePos = line.find_first_not_of(" \t", *i + ASResource::AS_EXTERN.length());
+		if (linkagePos != std::string::npos && line.compare(linkagePos, 3, "\"C\"") == 0)
+		{
+			// SF #617: only a '{' after 'extern "C"' opens a block, not a declaration
+			// like 'extern "C" int f()' whose function body is indented
+			size_t nextPos = line.find_first_not_of(" \t", linkagePos + 3);
+			isInExternCHeader = nextPos == std::string::npos
+			                    || line[nextPos] == '{'
+			                    || line.compare(nextPos, 2, "//") == 0
+			                    || line.compare(nextPos, 2, "/*") == 0;
+		}
+	}
+
+	if (g_preprocessorCppExternCBrace == 1 && findKeyword(line, *i, ASResource::AS_EXTERN))
+		++g_preprocessorCppExternCBrace;
+
+	if (g_preprocessorCppExternCBrace == 3)	// extern "C" is not followed by a '{'
+		g_preprocessorCppExternCBrace = 0;
+
+	// "new" operator is a pointer, not a calculation
+	if (findKeyword(line, *i, ASResource::AS_NEW))
+	{
+		if (isContinuation && !continuationIndentStack->empty() && prevNonSpaceCh == '=')
+			continuationIndentStack->back() = 0;
+		if ((isJavaStyle() || isSharpStyle()) && parenDepth > 0)
+		{
+			newKeywordParenDepth = parenDepth;
+			newKeywordSpaceIndent = spaceIndentCount;
+		}
+	}
+
+	if (isCStyle() && findKeyword(line, *i, ASResource::AS_AUTO) && isTopLevel())
+	{
+		isInTrailingReturnType = true;
+	}
+
+	if (isCStyle())
+	{
+		if (findKeyword(line, *i, ASResource::AS_ASM)
+		        || findKeyword(line, *i, ASResource::AS__ASM__))
+		{
+			isInAsm = true;
+		}
+		else if (findKeyword(line, *i, ASResource::AS_MS_ASM)		// microsoft specific
+		         || findKeyword(line, *i, ASResource::AS_MS__ASM))
+		{
+			// index of the last keyword char, peekNextChar() starts after it
+			int index = 3;
+			if (peekNextChar(line, *i) == '_')		// check for __asm
+				index = 4;
+
+			char peekedChar = peekNextChar(line, *i + index);
+			if (peekedChar == '{' || peekedChar == ' ')
+				isInAsmBlock = true;
+			else
+				isInAsmOneLine = true;
+		}
+	}
+
+	// bypass the entire name for all others
+	std::string_view name = getCurrentWord(line, *i);
+	*i += name.length() - 1;
+}
+
+
+void ASBeautifier::handlePotentialOperatorSection(std::string_view line, size_t* i, bool tabIncrementIn, bool* haveAssignmentThisLine, bool isInOperator, bool prevLineEndsWithAssign, size_t* methodChainIndentSize, size_t* prevAssignEnd, size_t* assignChainBaseSize)
+{
+	// Check if an operator has been reached.
+	const std::string* foundAssignmentOp = findOperator(line, *i, assignmentOperators.get());
+	const std::string* foundNonAssignmentOp = findOperator(line, *i, nonAssignmentOperators.get());
+
+	if (foundNonAssignmentOp != nullptr)
+	{
+		if (foundNonAssignmentOp == &ASResource::AS_LAMBDA)
+			foundPreCommandHeader = true;
+		if ((isInTemplate || !templateArgIndents.empty()) && foundNonAssignmentOp == &ASResource::AS_GR_GR)
+			foundNonAssignmentOp = nullptr;
+	}
+
+	// Since findHeader's boundary checking was not used above, it is possible
+	// that both an assignment op and a non-assignment op where found,
+	// e.g. '>>' and '>>='. If this is the case, treat the LONGER one as the
+	// found operator.
+	if (foundAssignmentOp != nullptr && foundNonAssignmentOp != nullptr)
+	{
+		if (foundAssignmentOp->length() < foundNonAssignmentOp->length())
+			foundAssignmentOp = nullptr;
+		else
+			foundNonAssignmentOp = nullptr;
+	}
+
+	if (foundNonAssignmentOp != nullptr)
+	{
+		if (foundNonAssignmentOp->length() > 1)
+			*i += foundNonAssignmentOp->length() - 1;
+
+		// For C++ input/output, operator<<, >> and . method calls should be
+		// aligned, if we are not in a statement already and
+		// also not in the "operator<<(...)" header line
+
+		// GL28: method calls have to contain only alphanumeric identifier
+		size_t openParenPos = line.find(ASResource::AS_OPEN_PAREN, *i);
+		size_t closeParenPos = line.find(ASResource::AS_CLOSE_PAREN, openParenPos);
+
+		std::string methodName = getNextWord(std::string(line), *i);
+		size_t methodNameEndPos =  *i + methodName.length() + 1;
+		size_t firstCharAfterMethod = line.substr(*i + methodName.length() + 1).find_first_not_of(" \t");
+		if (firstCharAfterMethod != std::string::npos)
+		{
+			methodNameEndPos += firstCharAfterMethod;
+		}
+
+		size_t firstCharOfLine = line.find_first_not_of(" \t");
+		bool lineStartsWithDot = false;
+		if (firstCharOfLine != std::string::npos)
+		{
+			lineStartsWithDot = line[firstCharOfLine] == '.';
+		}
+
+		// GL28: do not mixup template closing ">>" with IO operator
+		std::string searchTemplatePattern = std::string(line).substr(0, *i);
+		size_t countLS = std::count_if( searchTemplatePattern.begin(), searchTemplatePattern.end(), []( char c ) {return c == '<';});
+
+		if (!isInOperator
+		        && continuationIndentStack->empty()
+		        && isCStyle()
+		        && !lineStartsWithDot
+		        && ( (foundNonAssignmentOp == &ASResource::AS_GR_GR && countLS < 2 )
+		             ||  foundNonAssignmentOp == &ASResource::AS_LS_LS
+		             || (foundNonAssignmentOp == &ASResource::AS_DOT && openParenPos == methodNameEndPos && closeParenPos != std::string::npos
+		                 // SF #593: a method call ending with a comma (e.g. an initializer list element) is not continued
+		                 && !statementEndsWithComma(line, *i) )))
+		{
+			// this will be true if the line begins with the operator
+			if (*i < foundNonAssignmentOp->length() && spaceIndentCount == 0)
+				spaceIndentCount += 2 * indentLength;
+			// align to the beginning column of the operator
+			registerContinuationIndent(line, *i - foundNonAssignmentOp->length(), spaceIndentCount, tabIncrementIn, 0, false);
+			if (foundNonAssignmentOp == &ASResource::AS_DOT)
+				*methodChainIndentSize = continuationIndentStack->size();
+		}
+	}
+
+	else if (foundAssignmentOp != nullptr)
+	{
+
+		isInAssignment = true;
+
+		// a method call like 'bmp.r() =' is the assignment target, not a method chain,
+		// its alignment to the '.' is removed if nothing was registered after it
+		if (*methodChainIndentSize != 0
+		        && *methodChainIndentSize == continuationIndentStack->size())
+			continuationIndentStack->pop_back();
+		*methodChainIndentSize = 0;
+
+		foundPreCommandHeader = false;		// clears this for array assignments
+		foundPreCommandMacro = false;
+
+		// the '=' of a compound operator like '+=' is skipped, it is not the last char
+		// of the line for prevLineEndsWithAssign, so 'x +=' starts no chain (SF #612)
+		if (foundAssignmentOp->length() > 1)
+			*i += foundAssignmentOp->length() - 1;
+		const size_t prevAssignStart = *prevAssignEnd;
+		*prevAssignEnd = foundAssignmentOp == &ASResource::AS_ASSIGN ? *i + 1 : std::string::npos;
+		if (foundAssignmentOp != &ASResource::AS_ASSIGN)
+			*assignChainBaseSize = std::string::npos;
+
+		// SF #593: a designated initializer '.member = value' within a brace array
+		bool isDesignatedInit = foundAssignmentOp == &ASResource::AS_ASSIGN
+		                        && isInNonInStatementArray()
+		                        && isDesignatedInitializer(line, *i);
+
+		if (!isInOperator && !isInTemplate && (!isInNonInStatementArray() || isInEnum || isInStruct || isDesignatedInit))
+		{
+			// if multiple assignments, align on the previous word
+			if (foundAssignmentOp == &ASResource::AS_ASSIGN
+			        && prevNonSpaceCh != ']'		// an array
+			        && statementEndsWithComma(line, *i))
+			{
+				// only one assignment indent per line + GH #10 (a scoped name before the assignment)
+				// a designated initializer ending with a comma needs no indent
+				if (!*haveAssignmentThisLine && !isDesignatedInit
+				        && line.substr(0, *i).find(ASResource::AS_SCOPE_RESOLUTION) == std::string::npos)
+				{
+					// register indent at previous word
+					*haveAssignmentThisLine = true;
+					int prevWordIndex = getContinuationIndentAssign(line, *i);
+					int continuationIndentCount = prevWordIndex + spaceIndentCount + tabIncrementIn;
+					continuationIndentStack->emplace_back(continuationIndentCount);
+					isContinuation = true;
+				}
+			}
+			// don't indent an assignment if 'let'
+			else if (isInLet)
+			{
+				isInLet = false;
+			}
+			// GitLab #47: a designated initializer in a macro is not a continuation
+			// SF #593: other assignments in a macro align their continuation lines
+			else if (!lineBeginsWithComma
+			         && !(isInDefine && foundAssignmentOp == &ASResource::AS_ASSIGN
+			              && isDesignatedInitializer(line, *i)))
+			{
+				if (*i == 0 && spaceIndentCount == 0)
+					spaceIndentCount += indentLength;
+
+				// #SF 97, SF #612: chained assignments continuing a line ending with '='
+				// are aligned with the first line, also for targets like 'a.b() ='
+				// a compound operator like 'x = y += z' is a nested value, no chain
+				// a chain within the line like 'a = b.c() =' has a target after the previous '='
+				bool isChainedAssignment = (prevNonLegalCh == '=' && currentNonLegalCh == '=')
+				                           || (foundAssignmentOp == &ASResource::AS_ASSIGN
+				                               && ((prevLineEndsWithAssign
+				                                    && isAssignmentTargetOnly(line, *i))
+				                                   || (prevAssignStart != std::string::npos
+				                                       && isAssignmentTargetOnly(line, *i, prevAssignStart))));
+				if (isChainedAssignment)
+					spaceIndentCount = 0;
+
+				// a chained assignment ending the line keeps the continuation indent
+				// of the first line, the value is not staircased
+				bool isChainedAssignmentAtLineEnd = isChainedAssignment
+				                                    && !continuationIndentStack->empty()
+				                                    && getNextProgramCharDistance(line, *i) == (int) (line.length() - *i);
+				// SF #615: a chain within the line like 'a = b = c =' is continued with the
+				// continuation indent, the alignments after the previous '=' are removed
+				if (isChainedAssignmentAtLineEnd
+				        && prevAssignStart != std::string::npos
+				        && *assignChainBaseSize != std::string::npos
+				        && *assignChainBaseSize < continuationIndentStack->size())
+				{
+					continuationIndentStack->resize(*assignChainBaseSize);
+					isChainedAssignmentAtLineEnd = false;
+				}
+				if (!isChainedAssignmentAtLineEnd)
+				{
+					// the stack size before the first '=' of the line
+					if (foundAssignmentOp == &ASResource::AS_ASSIGN
+					        && *assignChainBaseSize == std::string::npos)
+						*assignChainBaseSize = continuationIndentStack->size();
+					registerContinuationIndent(line, *i, spaceIndentCount, tabIncrementIn, 0, false);
+				}
+				isContinuation = true;
+				if (isDesignatedInit)
+					isInDesignatedInit = true;
+			}
+		}
+	}
+
+}
+
+
 /**
  * Parse the current line to update indentCount and spaceIndentCount.
  */
-void ASBeautifier::parseCurrentLine(const std::string& line)
+void ASBeautifier::parseCurrentLine(std::string_view line)
 {
 	bool isInLineComment = false;
 	bool isInOperator = false;
 	bool isSpecialChar = false;
 	bool haveCaseIndent = false;
 	bool haveAssignmentThisLine = false;
+	size_t methodChainIndentSize = 0;	// continuation stack size after a '.' alignment in this line
+	size_t prevAssignEnd = std::string::npos;	// position after the previous '=' in this line
+	size_t assignChainBaseSize = std::string::npos;	// continuation stack size before the first '=' in this line
 	bool closingBraceReached = false;
 	bool previousLineProbation = (probationHeader != nullptr);
+	// SF #612: the previous line ended with an assignment operator
+	const bool prevLineEndsWithAssign = currentNonSpaceCh == '=';
 	char ch = ' ';
 	int tabIncrementIn = 0;
 
-	if (isInQuote
+
+	/*if (isInQuote
 	        && !haveLineContinuationChar
 	        && !isInVerbatimQuote
-	        && !isInAsm)
+	        && !isInAsm
+	        && !isInMultiLineString)
 		isInQuote = false;				// missing closing quote
+    */
 
 	haveLineContinuationChar = false;
 
@@ -2631,6 +4767,8 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 
 		if (isInBeautifySQL)
 			continue;
+
+		bool isTripleQuoteDelimiter = (isJavaStyle() || isSharpStyle() ) && line.length() > i + 2 && line[i + 1] == '"' && line[i + 2 ] == '"';
 
 		// handle special characters (i.e. backslash+character such as \n, \t, ...)
 		if (isInQuote && !isInVerbatimQuote)
@@ -2658,17 +4796,29 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 			continue;
 
 		// bypass whitespace here
-		if (isWhiteSpace(ch))
+		if (std::isblank(ch))
 		{
-			if (squeezeWhitespace && !isInComment && !isInQuote && isWhiteSpace(line[i + 1]) && !isWhiteSpace(line[i - 1]))
+			size_t wsSpanEnd = line.find_first_not_of(" \t", i + 1);
+			bool nextTokenIsComment = false;
+			if (wsSpanEnd != std::string::npos && line.length() > wsSpanEnd + 2)
 			{
-				size_t wsSpanEnd = line.find_first_not_of(" \t", i + 1);
-				std::pair<size_t, size_t> wsSpan(i, wsSpanEnd - i - 1);
-				squeezeWSStack.emplace_back(wsSpan);
+				nextTokenIsComment = (line.compare(wsSpanEnd, ASResource::AS_OPEN_LINE_COMMENT.length(), ASResource::AS_OPEN_LINE_COMMENT) == 0
+				                      || line.compare(wsSpanEnd, ASResource::AS_OPEN_COMMENT.length(), ASResource::AS_OPEN_COMMENT) == 0
+				                      || line.compare(wsSpanEnd, ASResource::AS_GSC_OPEN_COMMENT.length(), ASResource::AS_GSC_OPEN_COMMENT) == 0);
 			}
+			if (squeezeWhitespace && !isInComment && !isInQuote && !nextTokenIsComment && std::isblank(line[i + 1]) && !std::isblank(line[i - 1]))
+				squeezeWSStack.emplace_back(i, wsSpanEnd - i - 1);
 
 			if (ch == '\t')
 				tabIncrementIn += convertTabToSpaces(i, tabIncrementIn);
+			continue;
+		}
+
+		// SF #45: a ';' in a Microsoft __asm block starts a comment up to the end of the line
+		if (isInAsmBlockBody && ch == ';' && !(isInQuote || isInComment || isInLineComment))
+		{
+			isInLineComment = true;
+			i = line.length() - 1;
 			continue;
 		}
 
@@ -2677,25 +4827,39 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 		        && (ch == '"'
 		            || (ch == '\'' && !isDigitSeparator(line, i))))
 		{
-			if (!isInQuote)
+			if (!i && quoteContinuationIndent)
+			{
+				spaceIndentCount = quoteContinuationIndent;
+			}
+			if (!isInQuote && !isInMultiLineString)
 			{
 				quoteChar = ch;
 				isInQuote = true;
+				isInMultiLineString = isTripleQuoteDelimiter;
 
 				char prevCh = i > 0 ? line[i - 1] : ' ';
+				char prevPrevCh = i > 1 ? line[i - 2] : ' ';
 
+				// https://gitlab.com/saalen/astyle/-/issues/32
 				// https://sourceforge.net/p/astyle/bugs/535/
-				if (isCStyle() && prevCh == 'R' && !(isalpha(prevNonSpaceCh) || prevNonSpaceCh == '('  ))
+				// https://gitlab.com/saalen/astyle/-/issues/82
+				// https://sourceforge.net/p/astyle/bugs/596/
+				if (isCStyle() && prevCh == 'R' && !isalpha(prevPrevCh) /*&& !isalpha(prevNonSpaceCh)*/ )
 				{
 					int parenPos = line.find('(', i);
+
 					if (parenPos != -1)
 					{
 						isInVerbatimQuote = true;
+						isInMultiLineString = false;
 						verbatimDelimiter = line.substr(i + 1, parenPos - i - 1);
 					}
 				}
 				else if (isSharpStyle() && prevCh == '@')
+				{
 					isInVerbatimQuote = true;
+					isInMultiLineString = false;
+				}
 				// check for "C" following "extern"
 				else if (g_preprocessorCppExternCBrace == 2 && line.compare(i, 3, "\"C\"") == 0)
 					++g_preprocessorCppExternCBrace;
@@ -2706,7 +4870,11 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 				{
 					std::string delim = ')' + verbatimDelimiter;
 					int delimStart = i - delim.length();
-					if (delimStart >= 0 && line.substr(delimStart, delim.length()) == delim)
+
+					//only stop if no macro is following the end delimiter
+					size_t firstWord = line.find_first_not_of(" \t", i + 1);
+
+					if (!isalpha(line[firstWord]) && delimStart >= 0 && line.substr(delimStart, delim.length()) == delim)
 					{
 						isInQuote = false;
 						isInVerbatimQuote = false;
@@ -2726,6 +4894,13 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 					}
 				}
 			}
+			else if (isTripleQuoteDelimiter && isInMultiLineString)
+			{
+				isInMultiLineString = false;
+				isInQuote = false;
+				isContinuation = true;
+				continue;
+			}
 			else if (quoteChar == ch)
 			{
 				isInQuote = false;
@@ -2738,48 +4913,70 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 
 		// handle comments
 
-		if (!(isInComment || isInLineComment) && line.compare(i, 2, "//") == 0)
+		if (!(isInComment || isInLineComment) && line.compare(i, ASResource::AS_OPEN_LINE_COMMENT.length(), ASResource::AS_OPEN_LINE_COMMENT) == 0)
 		{
 			// if there is a 'case' statement after these comments unindent by 1
-			if (isCaseHeaderCommentIndent)
+			if (isCaseHeaderCommentIndent){
 				--indentCount;
-			// isElseHeaderIndent is set by ASFormatter if shouldBreakElseIfs is requested
+				// logIndent(45, line);
+
+			}
+				// isElseHeaderIndent is set by ASFormatter if shouldBreakElseIfs is requested
 			// if there is an 'else' after these comments a tempStacks indent is required
-			if (isElseHeaderIndent && lineOpensWithLineComment && !tempStacks->empty())
+			if (isElseHeaderIndent && lineOpensWithLineComment && !tempStacks->empty()){
 				indentCount += adjustIndentCountForBreakElseIfComments();
+				// logIndent(46, line);
+			}
+
 			isInLineComment = true;
 			i++;
 			continue;
 		}
-		if (!(isInComment || isInLineComment) && line.compare(i, 2, "/*") == 0)
+		if (!(isInComment || isInLineComment)
+		        && (line.compare(i, ASResource::AS_OPEN_COMMENT.length(), ASResource::AS_OPEN_COMMENT) == 0
+		            || line.compare(i, ASResource::AS_GSC_OPEN_COMMENT.length(), ASResource::AS_GSC_OPEN_COMMENT) == 0))
 		{
 			// if there is a 'case' statement after these comments unindent by 1
-			if (isCaseHeaderCommentIndent && lineOpensWithComment)
+			if (isCaseHeaderCommentIndent && lineOpensWithComment){
 				--indentCount;
+				// logIndent(47, line);
+			}
+
 			// isElseHeaderIndent is set by ASFormatter if shouldBreakElseIfs is requested
 			// if there is an 'else' after these comments a tempStacks indent is required
-			if (isElseHeaderIndent && lineOpensWithComment && !tempStacks->empty())
+			if (isElseHeaderIndent && lineOpensWithComment && !tempStacks->empty()){
 				indentCount += adjustIndentCountForBreakElseIfComments();
+				// logIndent(48, line);
+			}
+
 			isInComment = true;
 			i++;
 			if (!lineOpensWithComment)				// does line start with comment?
 				blockCommentNoIndent = true;        // if no, cannot indent continuation lines
 			continue;
 		}
-		if ((isInComment || isInLineComment) && line.compare(i, 2, "*/") == 0)
+		if ((isInComment || isInLineComment)
+		        && (line.compare(i, ASResource::AS_CLOSE_COMMENT.length(), ASResource::AS_CLOSE_COMMENT) == 0
+		            || line.compare(i, ASResource::AS_GSC_CLOSE_COMMENT.length(), ASResource::AS_GSC_CLOSE_COMMENT) == 0))
 		{
 			size_t firstText = line.find_first_not_of(" \t");
 			// if there is a 'case' statement after these comments unindent by 1
 			// only if the ending comment is the first entry on the line
-			if (isCaseHeaderCommentIndent && firstText == i)
+			if (isCaseHeaderCommentIndent && firstText == i){
 				--indentCount;
+				// logIndent(49, line);
+			}
+
 			// if this comment close starts the line, must check for else-if indent
 			// isElseHeaderIndent is set by ASFormatter if shouldBreakElseIfs is requested
 			// if there is an 'else' after these comments a tempStacks indent is required
 			if (firstText == i)
 			{
-				if (isElseHeaderIndent && !lineOpensWithComment && !tempStacks->empty())
+				if (isElseHeaderIndent && !lineOpensWithComment && !tempStacks->empty()){
 					indentCount += adjustIndentCountForBreakElseIfComments();
+					// logIndent(50, line);
+				}
+
 			}
 			isInComment = false;
 			i++;
@@ -2803,15 +5000,21 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 		if (isInComment)
 		{
 			// if there is a 'case' statement after these comments unindent by 1
-			if (!lineOpensWithComment && isCaseHeaderCommentIndent)
+			if (!lineOpensWithComment && isCaseHeaderCommentIndent){
 				--indentCount;
+				// logIndent(51, line);
+			}
+
 			// isElseHeaderIndent is set by ASFormatter if shouldBreakElseIfs is requested
 			// if there is an 'else' after these comments a tempStacks indent is required
-			if (!lineOpensWithComment && isElseHeaderIndent && !tempStacks->empty())
+			if (!lineOpensWithComment && isElseHeaderIndent && !tempStacks->empty()){
 				indentCount += adjustIndentCountForBreakElseIfComments();
+				// logIndent(52, line);
+			}
+
 			// bypass rest of the comment up to the comment end
 			while (i + 1 < line.length()
-			        && line.compare(i + 1, 2, "*/") != 0)
+			        && line.compare(i + 1, ASResource::AS_CLOSE_COMMENT.length(), ASResource::AS_CLOSE_COMMENT) != 0)
 				i++;
 
 			continue;
@@ -2819,25 +5022,31 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 
 		// if we have reached this far then we are NOT in a comment or std::string of special character...
 
+		// SF #45: the instructions of a Microsoft __asm block are not C code,
+		// only the closing brace of the block is of interest
+		if (isInAsmBlockBody && ch != '}')
+			continue;
+
 		if (probationHeader != nullptr)
 		{
-			if ((probationHeader == &AS_STATIC && ch == '{')
-			        || (probationHeader == &AS_SYNCHRONIZED && ch == '('))
+			if ((probationHeader == &ASResource::AS_STATIC && ch == '{')
+			        || (probationHeader == &ASResource::AS_SYNCHRONIZED && ch == '('))
 			{
 				// insert the probation header as a new header
 				isInHeader = true;
 				headerStack->emplace_back(probationHeader);
 
 				// handle the specific probation header
-				isInConditional = (probationHeader == &AS_SYNCHRONIZED);
+				isInConditional = (probationHeader == &ASResource::AS_SYNCHRONIZED);
 
 				isContinuation = false;
 				// if the probation comes from the previous line, then indent by 1 tab count.
 				if (previousLineProbation
 				        && ch == '{'
-				        && !(blockIndent && probationHeader == &AS_STATIC))
+				        && !(blockIndent && probationHeader == &ASResource::AS_STATIC))
 				{
 					++indentCount;
+					// logIndent(53, line);
 					previousLineProbationTab = true;
 				}
 				previousLineProbation = false;
@@ -2867,7 +5076,7 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 
 		if (isCStyle() && isInTemplate
 		        && (ch == '<' || ch == '>')
-		        && !(line.length() > i + 1 && line.compare(i, 2, ">=") == 0))
+		        && !(line.length() > i + 1 && line.compare(i, ASResource::AS_GR_EQUAL.length(), ASResource::AS_GR_EQUAL) == 0))
 		{
 			if (ch == '<')
 			{
@@ -2887,258 +5096,60 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 			}
 		}
 
+		// SF #325: a template argument list opened in a continuation line aligns
+		// its continuation lines to its first argument; when a list is closed,
+		// continue at the indent of the enclosing list, or at the statement's
+		// continuation indent after the outermost one (SF #617)
+		if (!templateArgIndents.empty() && parenDepth == 0)
+		{
+			if (ch == ';' || ch == '{' || ch == '}')
+				templateArgIndents.clear();
+			else if (ch == '<' && i > 0 && isLegalNameChar(line[i - 1])
+			         && !(i + 1 < line.length() && (line[i + 1] == '<' || line[i + 1] == '=')))
+			{
+				size_t argPos = line.find_first_not_of(" \t", i + 1);
+				int argIndent = templateArgIndents.back();
+				if (argPos != std::string_view::npos)
+					argIndent = static_cast<int>(argPos) + spaceIndentCount + tabIncrementIn;
+				templateArgIndents.emplace_back(argIndent);
+				while (templateArgIndentStackSize < static_cast<int>(continuationIndentStack->size()))
+					continuationIndentStack->pop_back();
+				continuationIndentStack->emplace_back(argIndent);
+			}
+			else if (ch == '>' && !(i > 0 && line[i - 1] == '-')
+			         && !(i + 1 < line.length() && line[i + 1] == '='))
+			{
+				templateArgIndents.pop_back();
+				while (templateArgIndentStackSize < static_cast<int>(continuationIndentStack->size()))
+					continuationIndentStack->pop_back();
+				if (!templateArgIndents.empty())
+					continuationIndentStack->emplace_back(templateArgIndents.back());
+				else if (templateArgFallbackIndent >= 0)
+					continuationIndentStack->emplace_back(templateArgFallbackIndent);
+			}
+		}
+
+		size_t eqPos = line.find('=', i);
+		size_t openParenPos = line.find('(', i + 1);
+		// GL 62
+		if (eqPos != std::string::npos && openParenPos != std::string::npos)
+		{
+			isInInitializerList = false;
+		}
+
 		// handle parentheses
 		if (ch == '(' || ch == '[' || ch == ')' || ch == ']')
 		{
-			if (ch == '(' || ch == '[')
-			{
-				isInOperator = false;
-				// if have a struct header, this is a declaration not a definition
-				if (ch == '('
-				        && !headerStack->empty()
-				        && headerStack->back() == &AS_STRUCT)
-				{
-					headerStack->pop_back();
-					isInClassHeader = false;
-
-					if (line.find("struct ", 0) > i)        // if not on this line #526, GH #12
-						indentCount -= classInitializerIndents;
-					if (indentCount < 0)
-						indentCount = 0;
-				}
-
-				if (parenDepth == 0)
-				{
-					// do not use emplace_back on vector<bool> until supported by macOS
-					parenStatementStack->push_back(isContinuation);
-					isContinuation = true;
-				}
-				parenDepth++;
-				if (ch == '[')
-				{
-					++squareBracketCount;
-					// #525 Maybe check for opening brace in the line
-					if (squareBracketCount == 1 && isObjCStyle() && line.find("{", i + 1 ) == std::string::npos)
-					{
-						isInObjCMethodCall = true;
-						isInObjCMethodCallFirst = true;
-					}
-
-					// #121
-					if (   !isLegalNameChar(prevNonSpaceCh)
-					        && prevNonSpaceCh != ']'
-					        && prevNonSpaceCh != ')'
-					        && prevNonSpaceCh != '*'  // GH #11
-					        //&& line.find(AS_AUTO, 0 ) == std::string::npos
-					   )
-					{
-						lambdaIndicator = true;
-					}
-				}
-
-				continuationIndentStackSizeStack->emplace_back(continuationIndentStack->size());
-
-				if (currentHeader != nullptr)
-					registerContinuationIndent(line, i, spaceIndentCount, tabIncrementIn, minConditionalIndent, true);
-				else if (!isInObjCMethodDefinition
-				         //&& xxxCondition && shouldForceTabIndentation  // only count one opening parentheses per line #498
-				        )
-					registerContinuationIndent(line, i, spaceIndentCount, tabIncrementIn, 0, true);
-			}
-			else if (ch == ')' || ch == ']')
-			{
-				if (ch == ']')
-					--squareBracketCount;
-
-				if (squareBracketCount <= 0)
-				{
-					squareBracketCount = 0;
-					if (isInObjCMethodCall)
-						isImmediatelyPostObjCMethodCall = true;
-				}
-				foundPreCommandHeader = false;
-				parenDepth--;
-
-				if (parenDepth == 0)
-				{
-					if (!parenStatementStack->empty())      // in case of unmatched closing parens
-					{
-						isContinuation = parenStatementStack->back();
-						parenStatementStack->pop_back();
-					}
-					isInAsm = false;
-					isInConditional = false;
-				}
-
-				if (!continuationIndentStackSizeStack->empty())
-				{
-					popLastContinuationIndent();
-
-					if (!parenIndentStack->empty())
-					{
-						int poppedIndent = parenIndentStack->back();
-						parenIndentStack->pop_back();
-
-						if (i == 0)
-							spaceIndentCount = poppedIndent;
-					}
-				}
-			}
+			handleParens(line, i, tabIncrementIn, &isInOperator, ch);
 			continue;
 		}
 
 		if (ch == '{')
 		{
-			// first, check if '{' is a block-opener or a static-array opener
-			bool isBlockOpener = ((prevNonSpaceCh == '{' && braceBlockStateStack->back())
-			                      || prevNonSpaceCh == '}'
-			                      || prevNonSpaceCh == ')'
-			                      || prevNonSpaceCh == ';'
-			                      || peekNextChar(line, i) == '{'
-			                      || isInTrailingReturnType
-			                      || foundPreCommandHeader
-			                      || foundPreCommandMacro
-			                      || isInClassHeader
-			                      || (isInClassInitializer && !isLegalNameChar(prevNonSpaceCh))
-			                      || isNonInStatementArray
-			                      || isInObjCMethodDefinition
-			                      || isInObjCInterface
-			                      || isSharpAccessor
-			                      || isSharpDelegate
-			                      || isInExternC
-			                      || isInAsmBlock
-			                      //|| getNextWord(line, i) == AS_NEW // #487
-			                      || (isInDefine
-			                          && (prevNonSpaceCh == '('
-			                              || isLegalNameChar(prevNonSpaceCh))));
 
-			if (isInObjCMethodDefinition)
-			{
-				objCColonAlignSubsequent = 0;
-				isImmediatelyPostObjCMethodDefinition = true;
-				if (lineBeginsWithOpenBrace)		// for run-in braces
-					clearObjCMethodDefinitionAlignment();
-			}
-
-			// !isInStruct omitted: fix for https://gitlab.com/saalen/astyle/-/issues/3
-			if (!isBlockOpener && !isContinuation && !isInClassInitializer && !isInEnum /*&& !isInStruct*/)
-			{
-				if (isTopLevel())
-					isBlockOpener = true;
-			}
-
-			if (!isBlockOpener && currentHeader != nullptr)
-			{
-				for (const std::string* const nonParenHeader : *nonParenHeaders)
-					if (currentHeader == nonParenHeader)
-					{
-						isBlockOpener = true;
-						break;
-					}
-			}
-
-			// #121 fix indent of lambda bodies, also GH #7
-			if (isCStyle() && lambdaIndicator && attemptLambdaIndentation )
-			{
-				isBlockOpener = false;
-			}
-
-			// do not use emplace_back on vector<bool> until supported by macOS
-			braceBlockStateStack->push_back(isBlockOpener);
-
-			if (!isBlockOpener)
-			{
-				continuationIndentStackSizeStack->emplace_back(continuationIndentStack->size());
-				registerContinuationIndent(line, i, spaceIndentCount, tabIncrementIn, 0, true);
-				parenDepth++;
-				if (i == 0)
-					shouldIndentBracedLine = false;
-				isInEnumTypeID = false;
-
-				continue;
-			}
-
-			// this brace is a block opener...
-
-			++lineOpeningBlocksNum;
-
-			if (isInClassInitializer || isInEnumTypeID)
-			{
-				// decrease tab count if brace is broken
-				if (lineBeginsWithOpenBrace)
-				{
-					indentCount -= classInitializerIndents;
-					// decrease one more if an empty class
-					if (!headerStack->empty()
-					        && (*headerStack).back() == &AS_CLASS)
-					{
-						int nextChar = getNextProgramCharDistance(line, i);
-						if ((int) line.length() > nextChar && line[nextChar] == '}')
-							--indentCount;
-					}
-				}
-			}
-
-			if (isInObjCInterface)
-			{
-				isInObjCInterface = false;
-				if (lineBeginsWithOpenBrace)
-					--indentCount;
-			}
-
-			if (braceIndent && !namespaceIndent && !headerStack->empty()
-			        && ((*headerStack).back() == &AS_NAMESPACE
-			            || (*headerStack).back() == &AS_MODULE))
-			{
-				shouldIndentBracedLine = false;
-				--indentCount;
-			}
-
-			// an indentable struct is treated like a class in the header stack
-			if (!headerStack->empty()
-			        && (*headerStack).back() == &AS_STRUCT
-			        && isInIndentableStruct)
-				(*headerStack).back() = &AS_CLASS;
-
-			// is a brace inside a paren?
-			parenDepthStack->emplace_back(parenDepth);
-			// do not use emplace_back on vector<bool> until supported by macOS
-			blockStatementStack->push_back(isContinuation);
-
-			if (!continuationIndentStack->empty())
-			{
-				// completely purge the continuationIndentStack
-				while (!continuationIndentStack->empty())
-					popLastContinuationIndent();
-				if (isInClassInitializer || isInClassHeaderTab)
-				{
-					if (lineBeginsWithOpenBrace || lineBeginsWithComma)
-						spaceIndentCount = 0;
-				}
-				else
-					spaceIndentCount = 0;
-			}
-
-			blockTabCount += (isContinuation ? 1 : 0);
-			if (g_preprocessorCppExternCBrace == 3)
-				++g_preprocessorCppExternCBrace;
-			parenDepth = 0;
-			isInTrailingReturnType = false;
-			isInClassHeader = false;
-			isInClassHeaderTab = false;
-			isInClassInitializer = false;
-			isInEnumTypeID = false;
-			isContinuation = false;
-			isInQuestion = false;
-			isInLet = false;
-			foundPreCommandHeader = false;
-			foundPreCommandMacro = false;
-			isInExternC = false;
-
-			tempStacks->emplace_back(new std::vector<const std::string*>);
-			headerStack->emplace_back(&AS_OPEN_BRACE);
-			lastLineHeader = &AS_OPEN_BRACE;
-
+			handleClosingParen(line, i, tabIncrementIn);
+			if (isInAsmBlock)
+				isInAsmBlockBody = true;
 			continue;
 		}	// end '{'
 
@@ -3147,335 +5158,50 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 
 		if (isPotentialHeader && squareBracketCount == 0)
 		{
-			const std::string* newHeader = findHeader(line, i, headers);
 
-			// java can have a 'default' not in a switch
-			if (newHeader == &AS_DEFAULT
-			        && peekNextChar(line, (i + (*newHeader).length() - 1)) != ':')
-				newHeader = nullptr;
-			// Qt headers may be variables in C++
-			if (isCStyle()
-			        && (newHeader == &AS_FOREVER || newHeader == &AS_FOREACH))
-			{
-				if (line.find_first_of("=;", i) != std::string::npos)
-					newHeader = nullptr;
-			}
-			else if (isSharpStyle()
-			         && (newHeader == &AS_GET || newHeader == &AS_SET))
-			{
-				if (getNextWord(line, i + (*newHeader).length()) == "is")
-					newHeader = nullptr;
-			}
-			else if (newHeader == &AS_USING
-			         && peekNextChar(line, i + (*newHeader).length() - 1) != '(')
-				newHeader = nullptr;
-
-			if (newHeader != nullptr)
-			{
-				// if we reached here, then this is a header...
-				bool isIndentableHeader = true;
-
-				isInHeader = true;
-
-				std::vector<const std::string*>* lastTempStack = nullptr;
-				if (!tempStacks->empty())
-					lastTempStack = tempStacks->back();
-
-				// if a new block is opened, push a new stack into tempStacks to hold the
-				// future list of headers in the new block.
-
-				// take care of the special case: 'else if (...)'
-				if (newHeader == &AS_IF && lastLineHeader == &AS_ELSE)
-				{
-					if (!headerStack->empty())
-						headerStack->pop_back();
-				}
-
-				// take care of 'else'
-				else if (newHeader == &AS_ELSE)
-				{
-					if (lastTempStack != nullptr)
-					{
-						int indexOfIf = indexOf(*lastTempStack, &AS_IF);
-						if (indexOfIf != -1)
-						{
-							// recreate the header list in headerStack up to the previous 'if'
-							// from the temporary snapshot stored in lastTempStack.
-							int restackSize = lastTempStack->size() - indexOfIf - 1;
-							for (int r = 0; r < restackSize; r++)
-							{
-								headerStack->emplace_back(lastTempStack->back());
-								lastTempStack->pop_back();
-							}
-							if (!closingBraceReached)
-								indentCount += restackSize;
-						}
-						/*
-						 * If the above if is not true, i.e. no 'if' before the 'else',
-						 * then nothing beautiful will come out of this...
-						 * I should think about inserting an Exception here to notify the caller of this...
-						 */
-					}
-				}
-
-				// check if 'while' closes a previous 'do'
-				else if (newHeader == &AS_WHILE)
-				{
-					if (lastTempStack != nullptr)
-					{
-						int indexOfDo = indexOf(*lastTempStack, &AS_DO);
-						if (indexOfDo != -1)
-						{
-							// recreate the header list in headerStack up to the previous 'do'
-							// from the temporary snapshot stored in lastTempStack.
-							int restackSize = lastTempStack->size() - indexOfDo - 1;
-							for (int r = 0; r < restackSize; r++)
-							{
-								headerStack->emplace_back(lastTempStack->back());
-								lastTempStack->pop_back();
-							}
-							if (!closingBraceReached)
-								indentCount += restackSize;
-						}
-					}
-				}
-				// check if 'catch' closes a previous 'try' or 'catch'
-				else if (newHeader == &AS_CATCH || newHeader == &AS_FINALLY)
-				{
-					if (lastTempStack != nullptr)
-					{
-						int indexOfTry = indexOf(*lastTempStack, &AS_TRY);
-						if (indexOfTry == -1)
-							indexOfTry = indexOf(*lastTempStack, &AS_CATCH);
-						if (indexOfTry != -1)
-						{
-							// recreate the header list in headerStack up to the previous 'try'
-							// from the temporary snapshot stored in lastTempStack.
-							int restackSize = lastTempStack->size() - indexOfTry - 1;
-							for (int r = 0; r < restackSize; r++)
-							{
-								headerStack->emplace_back(lastTempStack->back());
-								lastTempStack->pop_back();
-							}
-
-							if (!closingBraceReached)
-								indentCount += restackSize;
-						}
-					}
-				}
-				else if (newHeader == &AS_CASE)
-				{
-					isInCase = true;
-					if (!haveCaseIndent)
-					{
-						haveCaseIndent = true;
-						if (!lineBeginsWithOpenBrace)
-							--indentCount;
-					}
-				}
-				else if (newHeader == &AS_DEFAULT)
-				{
-					isInCase = true;
-					--indentCount;
-				}
-				else if (newHeader == &AS_STATIC
-				         || newHeader == &AS_SYNCHRONIZED)
-				{
-					if (!headerStack->empty()
-					        && (headerStack->back() == &AS_STATIC
-					            || headerStack->back() == &AS_SYNCHRONIZED))
-					{
-						isIndentableHeader = false;
-					}
-					else
-					{
-						isIndentableHeader = false;
-						probationHeader = newHeader;
-					}
-				}
-				else if (newHeader == &AS_TEMPLATE)
-				{
-					isInTemplate = true;
-					isIndentableHeader = false;
-				}
-
-				if (isIndentableHeader)
-				{
-					headerStack->emplace_back(newHeader);
-					isContinuation = false;
-					if (indexOf(*nonParenHeaders, newHeader) == -1)
-					{
-						isInConditional = true;
-					}
-					lastLineHeader = newHeader;
-				}
-				else
-					isInHeader = false;
-
-				i += newHeader->length() - 1;
-
+			if (!handleHeaderSection(line, &i, closingBraceReached, &haveCaseIndent))
 				continue;
-			}  // newHeader != nullptr
-
-			if (findHeader(line, i, preCommandHeaders) != nullptr)
-				// must be after function arguments
-				if (prevNonSpaceCh == ')')
-					foundPreCommandHeader = true;
-
-			// Objective-C NSException macros are preCommandHeaders
-			if (isObjCStyle() && findKeyword(line, i, AS_NS_DURING))
-				foundPreCommandMacro = true;
-			if (isObjCStyle() && findKeyword(line, i, AS_NS_HANDLER))
-				foundPreCommandMacro = true;
-
-			//https://sourceforge.net/p/astyle/bugs/353/
-			// new is ending the line?
-			if (isJavaStyle() && findKeyword(line, i, AS_NEW) && line.length() - 3 == i)
-			{
-				headerStack->emplace_back(&AS_FIXED); // needs to be something which will not match - need to define a token which will never match
-			}
-
-			//https://sourceforge.net/p/astyle/bugs/550/
-			//enum can be function return value
-			if (parenDepth == 0 && findKeyword(line, i, AS_ENUM) && line.find_first_of(AS_OPEN_PAREN, i) == std::string::npos){
-				isInEnum = true;
-			}
-
-			if (parenDepth == 0 && (findKeyword(line, i, AS_TYPEDEF_STRUCT) || findKeyword(line, i, AS_STRUCT)) && line.find_first_of(AS_SEMICOLON, i) == std::string::npos)
-			{
-				isInStruct = true;
-			}
-
-			// avoid regression with neovim test dataset
-			if (parenDepth == 0 && findKeyword(line, i, AS_UNION) )
-			{
-				isInStruct = false;
-			}
-
-			if (isSharpStyle() && findKeyword(line, i, AS_LET))
-				isInLet = true;
 
 		}   // isPotentialHeader
 
 		if (ch == '?')
-			isInQuestion = true;
-
-
+			++questionMarkCount;
 
 		// special handling of colons XXX 533
 		if (ch == ':')
 		{
-			if (line.length() > i + 1 && line[i + 1] == ':') // look for ::
-			{
-				++i;
+			if (!handleColonSection(line, &i, tabIncrementIn, &ch))
 				continue;
-			}
-			else if (isInQuestion)		// NOLINT
-			{
-				// do nothing special
-			}
-			else if (parenDepth > 0)
-			{
-				// found a 'for' loop or an objective-C statement
-				// so do nothing special
-			}
-			else if (isInEnum)
-			{
-				// found an enum with a base-type
-				isInEnumTypeID = true;
-				if (i == 0)
-					indentCount += classInitializerIndents;
-			}
-			else if ((isCStyle() || isSharpStyle())
-			         && !isInCase
-			         && (prevNonSpaceCh == ')' || foundPreCommandHeader))
-			{
-				// found a 'class' c'tor initializer
-				isInClassInitializer = true;
-				registerContinuationIndentColon(line, i, tabIncrementIn);
-				if (i == 0)
-					indentCount += classInitializerIndents;
-			}
-
-			else if (isInClassHeader || isInObjCInterface)
-			{
-				// is in a 'class A : public B' definition
-				isInClassHeaderTab = true;
-				registerContinuationIndentColon(line, i, tabIncrementIn);
-			}
-			else if (isInAsm || isInAsmOneLine || isInAsmBlock)
-			{
-				// do nothing special
-			}
-			else if (isDigit(peekNextChar(line, i)))
-			{
-				// found a bit field - do nothing special
-			}
-			else if (isCStyle() && isInClass && prevNonSpaceCh != ')')
-			{
-				// found a 'private:' or 'public:' inside a class definition
-				--indentCount;
-				if (modifierIndent)
-					spaceIndentCount += (indentLength / 2);
-			}
-			else if (isCStyle() && !isInClass
-			         && headerStack->size() >= 2
-			         && (*headerStack)[headerStack->size() - 2] == &AS_CLASS
-			         && (*headerStack)[headerStack->size() - 1] == &AS_OPEN_BRACE)
-			{
-				// found a 'private:' or 'public:' inside a class definition
-				// and on the same line as the class opening brace
-				// do nothing
-			}
-			else if (isJavaStyle() && lastLineHeader == &AS_FOR)
-			{
-				// found a java for-each statement
-				// so do nothing special
-			}
-			// do not trigger this in class definitions https://gitlab.com/saalen/astyle/-/issues/4
-			else if (isInStruct && !isInCase)
-			{
-				if (i == 0)
-					indentCount += classInitializerIndents;
-			}
-			else
-			{
-				currentNonSpaceCh = ';'; // so that braces after the ':' will appear as block-openers
-				char peekedChar = peekNextChar(line, i);
-				if (isInCase)
-				{
-					isInCase = false;
-					ch = ';'; // from here on, treat char as ';'
-				}
-				else if (isCStyle() || (isSharpStyle() && peekedChar == ';'))
-				{
-					// is in a label (e.g. 'label1:')
-					if (labelIndent)
-						--indentCount; // unindent label by one indent
-					else if (!lineBeginsWithOpenBrace)
-						indentCount = 0; // completely flush indent to left
-				}
-			}
 		}
 
-		if ((ch == ';' || (parenDepth > 0 && ch == ',')) && !continuationIndentStackSizeStack->empty()){
+		if ((ch == ';' || (parenDepth > 0 && ch == ',')) && !continuationIndentStackSizeStack->empty())
+		{
 			while ((int) continuationIndentStackSizeStack->back() + (parenDepth > 0 ? 1 : 0)
 			        < (int) continuationIndentStack->size())
 				continuationIndentStack->pop_back();
 		}
 		else if (ch == ',' && (isInEnum || isInStruct) && isNonInStatementArray && !continuationIndentStack->empty())
 			continuationIndentStack->pop_back();
+		// SF #593: end of a continued designated initializer
+		else if (ch == ',' && isInDesignatedInit && parenDepth == 0)
+		{
+			if (!continuationIndentStack->empty())
+				continuationIndentStack->pop_back();
+			isInDesignatedInit = false;
+		}
 
 		// handle commas
 		// previous "isInStatement" will be from an assignment operator or class initializer
-		if (ch == ',' && parenDepth == 0 && !isContinuation && !isNonInStatementArray)
+		// https://gitlab.com/saalen/astyle/-/work_items/108
+		if (ch == ',' && parenDepth == 0 && !isContinuation && !isNonInStatementArray && !isInInitializerList)
 		{
 			// is comma at end of line
 			size_t nextChar = line.find_first_not_of(" \t", i + 1);
 			if (nextChar != std::string::npos)
 			{
-				if (line.compare(nextChar, 2, "//") == 0
-				        || line.compare(nextChar, 2, "/*") == 0)
+				if (line.compare(nextChar, ASResource::AS_OPEN_LINE_COMMENT.length(), ASResource::AS_OPEN_LINE_COMMENT) == 0
+				        || line.compare(nextChar, ASResource::AS_OPEN_COMMENT.length(), ASResource::AS_OPEN_COMMENT) == 0
+				        || line.compare(nextChar, ASResource::AS_GSC_OPEN_COMMENT.length(), ASResource::AS_GSC_OPEN_COMMENT) == 0)
 					nextChar = std::string::npos;
 			}
 			// register indent
@@ -3489,8 +5215,25 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 				// register indent at second word on the line
 				else if (!isInTemplate && !isInClassHeaderTab && !isInClassInitializer)
 				{
-					int prevWord = getContinuationIndentComma(line, i);
-					int continuationIndentCount = prevWord + spaceIndentCount + tabIncrementIn;
+					// https://sourceforge.net/p/astyle/bugs/325/
+					// align to the first argument of an unclosed template argument list
+					std::vector<size_t> templateArgPositions = getTemplateArgumentIndents(line, i);
+					int continuationIndentCount = getContinuationIndentComma(line, i) + spaceIndentCount + tabIncrementIn;
+					if (!templateArgPositions.empty())
+					{
+						// SF #617: a statement continues after the outermost list is closed,
+						// a class header or a requires clause does not
+						size_t firstChar = line.find_first_not_of(" \t");
+						bool isRequiresClause = firstChar != std::string_view::npos
+						                        && line.compare(firstChar, 8, "requires") == 0;
+						templateArgFallbackIndent = (isInClassHeader || isRequiresClause) ? -1 : continuationIndentCount;
+						templateArgIndents.clear();
+						for (size_t argPos : templateArgPositions)
+							templateArgIndents.emplace_back(static_cast<int>(argPos) + spaceIndentCount + tabIncrementIn);
+						templateArgIndentStackSize = static_cast<int>(continuationIndentStack->size());
+						isTemplateArgLineRegistered = true;
+						continuationIndentCount = templateArgIndents.back();
+					}
 					continuationIndentStack->emplace_back(continuationIndentCount);
 					isContinuation = true;
 				}
@@ -3501,258 +5244,22 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 		        && (isInClassInitializer || isInClassHeaderTab))
 			spaceIndentCount = 0;
 
+		if ((ch == ';' || ch == ',') && parenDepth <= lambdaIntroducerParenDepth)
+			isInLambdaIntroducer = false;
+		if ((ch == ';' || ch == ',') && parenDepth <= newKeywordParenDepth)
+			newKeywordParenDepth = -1;
+
 		// handle ends of statements
-		if ((ch == ';' && parenDepth == 0) || ch == '}')
+		if ((ch == ';' && (parenDepth == 0 || (activeStmtParenDepth() > 0 && parenDepth == stmtParenDepth)))
+		        || ch == '}')
 		{
-			isInAssignment = false;
-
-			if (ch == '}')
-			{
-
-				lambdaIndicator = false;
-
-				// first check if this '}' closes a previous block, or a static array...
-				if (braceBlockStateStack->size() > 1)
-				{
-					bool braceBlockState = braceBlockStateStack->back();
-					braceBlockStateStack->pop_back();
-					if (!braceBlockState)
-					{
-						if (!continuationIndentStackSizeStack->empty())
-						{
-							// this brace is a static array
-							popLastContinuationIndent();
-							parenDepth--;
-							if (i == 0)
-								shouldIndentBracedLine = false;
-
-							if (!parenIndentStack->empty())
-							{
-								int poppedIndent = parenIndentStack->back();
-								parenIndentStack->pop_back();
-								if (i == 0)
-									spaceIndentCount = poppedIndent;
-							}
-						}
-						continue;
-					}
-				}
-
-				// this brace is block closer...
-
-				++lineClosingBlocksNum;
-
-				if (!continuationIndentStackSizeStack->empty())
-					popLastContinuationIndent();
-
-				if (!parenDepthStack->empty())
-				{
-					parenDepth = parenDepthStack->back();
-					parenDepthStack->pop_back();
-					isContinuation = blockStatementStack->back();
-					blockStatementStack->pop_back();
-
-					if (isContinuation)
-						blockTabCount--;
-				}
-
-				closingBraceReached = true;
-				if (i == 0)
-					spaceIndentCount = 0;
-				isInAsmBlock = false;
-				isInAsm = isInAsmOneLine = isInQuote = false;	// close these just in case
-				isInStruct = false;
-
-				int headerPlace = indexOf(*headerStack, &AS_OPEN_BRACE);
-				if (headerPlace != -1)
-				{
-					const std::string* popped = headerStack->back();
-					while (popped != &AS_OPEN_BRACE)
-					{
-						headerStack->pop_back();
-						popped = headerStack->back();
-					}
-					headerStack->pop_back();
-
-					if (headerStack->empty())
-						g_preprocessorCppExternCBrace = 0;
-
-					// do not indent namespace brace unless namespaces are indented
-					if (!namespaceIndent && !headerStack->empty()
-					        && ((*headerStack).back() == &AS_NAMESPACE
-					            || (*headerStack).back() == &AS_MODULE)
-					        && i == 0)		// must be the first brace on the line
-						shouldIndentBracedLine = false;
-
-					if (!tempStacks->empty())
-					{
-						std::vector<const std::string*>* temp = tempStacks->back();
-						tempStacks->pop_back();
-						delete temp;
-					}
-				}
-
-				ch = ' '; // needed due to cases such as '}else{', so that headers ('else' in this case) will be identified...
-			}	// ch == '}'
-
-			/*
-			 * Create a temporary snapshot of the current block's header-list in the
-			 * uppermost inner stack in tempStacks, and clear the headerStack up to
-			 * the beginning of the block.
-			 * Thus, the next future statement will think it comes one indent past
-			 * the block's '{' unless it specifically checks for a companion-header
-			 * (such as a previous 'if' for an 'else' header) within the tempStacks,
-			 * and recreates the temporary snapshot by manipulating the tempStacks.
-			 */
-			if (!tempStacks->back()->empty())
-				while (!tempStacks->back()->empty())
-					tempStacks->back()->pop_back();
-			while (!headerStack->empty() && headerStack->back() != &AS_OPEN_BRACE)
-			{
-				tempStacks->back()->emplace_back(headerStack->back());
-				headerStack->pop_back();
-			}
-
-			if (parenDepth == 0 && ch == ';')
-			{
-				isContinuation = false;
-				isInClassInitializer = false;
-			}
-
-			if (isInObjCMethodDefinition)
-			{
-				objCColonAlignSubsequent = 0;
-				isImmediatelyPostObjCMethodDefinition = true;
-			}
-
-			previousLastLineHeader = nullptr;
-			isInClassHeader = false;		// for 'friend' class
-			isInEnum = false;
-			isInEnumTypeID = false;
-
-			isInQuestion = false;
-			isInTemplate = false;
-			isInObjCInterface = false;
-			foundPreCommandHeader = false;
-			foundPreCommandMacro = false;
-			squareBracketCount = 0;
-
+			handleEndOfStatement(i, &closingBraceReached, &ch);
 			continue;
 		}
 
 		if (isPotentialHeader)
 		{
-			// check for preBlockStatements in C/C++ ONLY if not within parentheses
-			// (otherwise 'struct XXX' statements would be wrongly interpreted...)
-			if (!isInTemplate && !(isCStyle() && parenDepth > 0))
-			{
-				const std::string* newHeader = findHeader(line, i, preBlockStatements);
-				// CORBA IDL module
-				if (newHeader == &AS_MODULE)
-				{
-					char nextChar = peekNextChar(line, i + newHeader->length() - 1);
-					if (prevNonSpaceCh == ')' || !isalpha(nextChar))
-						newHeader = nullptr;
-				}
-				if (newHeader != nullptr
-				        && !(isCStyle() && newHeader == &AS_CLASS && (isInEnum || isInStruct))	// is not 'enum class'
-				        && !(isCStyle() && newHeader == &AS_INTERFACE			// CORBA IDL interface
-				             && (headerStack->empty()
-				                 || headerStack->back() != &AS_OPEN_BRACE)))
-				{
-					if (!isSharpStyle())
-						headerStack->emplace_back(newHeader);
-					// do not need 'where' in the headerStack
-					// do not need second 'class' statement in a row
-					else if (!(newHeader == &AS_WHERE
-					           || ((newHeader == &AS_CLASS || newHeader == &AS_STRUCT)
-					               && !headerStack->empty()
-					               && (headerStack->back() == &AS_CLASS
-					                   || headerStack->back() == &AS_STRUCT))))
-						headerStack->emplace_back(newHeader);
-
-					if (!headerStack->empty())
-					{
-						if ((*headerStack).back() == &AS_CLASS
-						        || (*headerStack).back() == &AS_STRUCT
-						        || (*headerStack).back() == &AS_INTERFACE)
-						{
-							isInClassHeader = true;
-						}
-						else if ((*headerStack).back() == &AS_NAMESPACE
-						         || (*headerStack).back() == &AS_MODULE)
-						{
-							// remove continuationIndent from namespace
-							if (!continuationIndentStack->empty())
-								continuationIndentStack->pop_back();
-							isContinuation = false;
-						}
-					}
-
-					i += newHeader->length() - 1;
-					continue;
-				}
-			}
-			const std::string* foundIndentableHeader = findHeader(line, i, indentableHeaders);
-
-			if (foundIndentableHeader != nullptr)
-			{
-				// must bypass the header before registering the in statement
-				i += foundIndentableHeader->length() - 1;
-				if (!isInOperator && !isInTemplate && !isNonInStatementArray)
-				{
-					registerContinuationIndent(line, i, spaceIndentCount, tabIncrementIn, 0, false);
-					isContinuation = true;
-				}
-				continue;
-			}
-
-			if (isCStyle() && findKeyword(line, i, AS_OPERATOR))
-				isInOperator = true;
-
-			if (g_preprocessorCppExternCBrace == 1 && findKeyword(line, i, AS_EXTERN))
-				++g_preprocessorCppExternCBrace;
-
-			if (g_preprocessorCppExternCBrace == 3)	// extern "C" is not followed by a '{'
-				g_preprocessorCppExternCBrace = 0;
-
-			// "new" operator is a pointer, not a calculation
-			if (findKeyword(line, i, AS_NEW))
-			{
-				if (isContinuation && !continuationIndentStack->empty() && prevNonSpaceCh == '=')
-					continuationIndentStack->back() = 0;
-			}
-
-			if (isCStyle() && findKeyword(line, i, AS_AUTO) && isTopLevel())
-			{
-				isInTrailingReturnType = true;
-			}
-
-			if (isCStyle())
-			{
-				if (findKeyword(line, i, AS_ASM)
-				        || findKeyword(line, i, AS__ASM__))
-				{
-					isInAsm = true;
-				}
-				else if (findKeyword(line, i, AS_MS_ASM)		// microsoft specific
-				         || findKeyword(line, i, AS_MS__ASM))
-				{
-					int index = 4;
-					if (peekNextChar(line, i) == '_')		// check for __asm
-						index = 5;
-
-					char peekedChar = peekNextChar(line, i + index);
-					if (peekedChar == '{' || peekedChar == ' ')
-						isInAsmBlock = true;
-					else
-						isInAsmOneLine = true;
-				}
-			}
-
-			// bypass the entire name for all others
-			std::string name = getCurrentWord(line, i);
-			i += name.length() - 1;
+			handlePotentialHeaderSection(line, &i, tabIncrementIn, &isInOperator);
 			continue;
 		}
 
@@ -3761,14 +5268,14 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 		if (ch == '@'
 		        && isObjCStyle()
 		        && line.length() > i + 1
-		        && !isWhiteSpace(line[i + 1])
+		        && !std::isblank(line[i + 1])
 		        && isCharPotentialHeader(line, i + 1))
 		{
-			std::string curWord = getCurrentWord(line, i + 1);
-			if (curWord == AS_INTERFACE || curWord == AS_AUTORELEASEPOOL)
+			std::string_view curWord = getCurrentWord(line, i + 1);
+			if (curWord == ASResource::AS_INTERFACE || curWord == ASResource::AS_AUTORELEASEPOOL)
 			{
 				isInObjCInterface = true;
-				std::string name = '@' + curWord;
+				std::string name = '@' + std::string(curWord);
 				i += name.length() - 1;
 				continue;
 			}
@@ -3776,27 +5283,29 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 			if (isInObjCInterface)
 			{
 				--indentCount;
+				// logIndent(54, line);
 				isInObjCInterface = false;
 			}
 
-			if (curWord == AS_PUBLIC
-			        || curWord == AS_PRIVATE
-			        || curWord == AS_PROTECTED)
+			if (curWord == ASResource::AS_PUBLIC
+			        || curWord == ASResource::AS_PRIVATE
+			        || curWord == ASResource::AS_PROTECTED)
 			{
 				--indentCount;
+				// logIndent(55, line);
 				if (modifierIndent)
 					spaceIndentCount += (indentLength / 2);
-				std::string name = '@' + curWord;
+				std::string name = '@' + std::string(curWord);
 				i += name.length() - 1;
 				continue;
 			}
 
-			if (curWord == AS_END)
+			if (curWord == ASResource::AS_END)
 			{
 				popLastContinuationIndent();
 				spaceIndentCount = 0;
 				isInObjCMethodDefinition = false;
-				std::string name = '@' + curWord;
+				std::string name = '@' + std::string(curWord);
 				i += name.length() - 1;
 				continue;
 			}
@@ -3809,8 +5318,11 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 		         && isObjCStyle()
 		         && line.find_first_not_of(" \t") == i)
 		{
-			if (isInObjCInterface)
+			if (isInObjCInterface){
 				--indentCount;
+				// logIndent(56, line);
+			}
+
 			isInObjCInterface = false;
 			isInObjCMethodDefinition = true;
 			continue;
@@ -3822,102 +5334,12 @@ void ASBeautifier::parseCurrentLine(const std::string& line)
 
 		if (isPotentialOperator)
 		{
-			// Check if an operator has been reached.
-			const std::string* foundAssignmentOp = findOperator(line, i, assignmentOperators);
-			const std::string* foundNonAssignmentOp = findOperator(line, i, nonAssignmentOperators);
-
-			if (foundNonAssignmentOp != nullptr)
-			{
-				if (foundNonAssignmentOp == &AS_LAMBDA)
-					foundPreCommandHeader = true;
-				if (isInTemplate && foundNonAssignmentOp == &AS_GR_GR)
-					foundNonAssignmentOp = nullptr;
-			}
-
-			// Since findHeader's boundary checking was not used above, it is possible
-			// that both an assignment op and a non-assignment op where found,
-			// e.g. '>>' and '>>='. If this is the case, treat the LONGER one as the
-			// found operator.
-			if (foundAssignmentOp != nullptr && foundNonAssignmentOp != nullptr)
-			{
-				if (foundAssignmentOp->length() < foundNonAssignmentOp->length())
-					foundAssignmentOp = nullptr;
-				else
-					foundNonAssignmentOp = nullptr;
-			}
-
-			if (foundNonAssignmentOp != nullptr)
-			{
-				if (foundNonAssignmentOp->length() > 1)
-					i += foundNonAssignmentOp->length() - 1;
-
-				// For C++ input/output, operator<<, >> and . method calls should be
-				// aligned, if we are not in a statement already and
-				// also not in the "operator<<(...)" header line
-				if (!isInOperator
-				        && continuationIndentStack->empty()
-				        && isCStyle()
-				        && (foundNonAssignmentOp == &AS_GR_GR
-				            || foundNonAssignmentOp == &AS_LS_LS
-                            || (foundNonAssignmentOp == &AS_DOT && line.find(AS_OPEN_PAREN, i) != std::string::npos)))
-				{
-					// this will be true if the line begins with the operator
-					if (i < foundNonAssignmentOp->length() && spaceIndentCount == 0)
-						spaceIndentCount += 2 * indentLength;
-					// align to the beginning column of the operator
-					registerContinuationIndent(line, i - foundNonAssignmentOp->length(), spaceIndentCount, tabIncrementIn, 0, false);
-				}
-			}
-
-			else if (foundAssignmentOp != nullptr)
-			{
-
-				isInAssignment = true;
-				foundPreCommandHeader = false;		// clears this for array assignments
-				foundPreCommandMacro = false;
-
-				if (foundAssignmentOp->length() > 1)
-					i += foundAssignmentOp->length() - 1;
-
-				if (!isInOperator && !isInTemplate && (!isNonInStatementArray || isInEnum || isInStruct))
-				{
-					// if multiple assignments, align on the previous word
-					if (foundAssignmentOp == &AS_ASSIGN
-					        && prevNonSpaceCh != ']'		// an array
-					        && statementEndsWithComma(line, i))
-					{
-						// only one assignment indent per line + GH #10
-						if (!haveAssignmentThisLine && line.find(AS_SCOPE_RESOLUTION) == std::string::npos)
-						{
-							// register indent at previous word
-							haveAssignmentThisLine = true;
-							int prevWordIndex = getContinuationIndentAssign(line, i);
-							int continuationIndentCount = prevWordIndex + spaceIndentCount + tabIncrementIn;
-							continuationIndentStack->emplace_back(continuationIndentCount);
-							isContinuation = true;
-						}
-					}
-					// don't indent an assignment if 'let'
-					else if (isInLet)
-					{
-						isInLet = false;
-					}
-					else if (!lineBeginsWithComma)
-					{
-						if (i == 0 && spaceIndentCount == 0)
-							spaceIndentCount += indentLength;
-
-						// #SF 97
-						if (prevNonLegalCh == '=' && currentNonLegalCh == '=')
-							spaceIndentCount = 0;
-
-						registerContinuationIndent(line, i, spaceIndentCount, tabIncrementIn, 0, false);
-						isContinuation = true;
-					}
-				}
-			}
+			handlePotentialOperatorSection(line, &i, tabIncrementIn, &haveAssignmentThisLine, isInOperator, prevLineEndsWithAssign, &methodChainIndentSize, &prevAssignEnd, &assignChainBaseSize);
 		}
 	}	// end of for loop * end of for loop * end of for loop * end of for loop * end of for loop *
+
+	lineEndsInLineComment = isInLineComment;
 }
+
 
 }   // end namespace astyle

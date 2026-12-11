@@ -1,5 +1,5 @@
 // ASResource.cpp
-// Copyright (c) 2023 The Artistic Style Authors.
+// Copyright (c) 2026 The Artistic Style Authors.
 // This code is licensed under the MIT License.
 // License.md describes the conditions under which this software may be distributed.
 
@@ -21,6 +21,8 @@ const std::string ASResource::_AS_FINALLY = std::string("__finally");
 const std::string ASResource::_AS_TRY = std::string("__try");
 const std::string ASResource::AS_ADD = std::string("add");
 const std::string ASResource::AS_AUTO = std::string("auto");
+const std::string ASResource::AS_DECLTYPE = std::string("decltype");
+const std::string ASResource::AS_REQUIRES = std::string("requires");
 const std::string ASResource::AS_AUTORELEASEPOOL = std::string("autoreleasepool");
 const std::string ASResource::AS_CASE = std::string("case");
 const std::string ASResource::AS_CATCH = std::string("catch");
@@ -89,6 +91,10 @@ const std::string ASResource::AS__ASM__ = std::string("__asm__");
 const std::string ASResource::AS_MS_ASM = std::string("_asm");
 const std::string ASResource::AS_MS__ASM = std::string("__asm");
 
+const std::string ASResource::AS__ATTRIBUTE__ = std::string("__attribute__");
+const std::string ASResource::AS__DECLSPEC = std::string("__declspec");
+const std::string ASResource::AS_ALIGNAS = std::string("alignas");
+
 const std::string ASResource::AS_BAR_DEFINE = std::string("#define");
 const std::string ASResource::AS_BAR_INCLUDE = std::string("#include");
 const std::string ASResource::AS_BAR_IF = std::string("#if");
@@ -102,6 +108,13 @@ const std::string ASResource::AS_CLOSE_BRACE = std::string("}");
 const std::string ASResource::AS_OPEN_LINE_COMMENT = std::string("//");
 const std::string ASResource::AS_OPEN_COMMENT = std::string("/*");
 const std::string ASResource::AS_CLOSE_COMMENT = std::string("*/");
+
+const std::string ASResource::AS_GSC_OPEN_COMMENT = std::string("/#");
+const std::string ASResource::AS_GSC_CLOSE_COMMENT = std::string("#/");
+
+const std::string ASResource::AS_OPEN_CONFLICT = std::string("<<<<<<<");
+const std::string ASResource::AS_MIDDLE_CONFLICT = std::string("=======");
+const std::string ASResource::AS_CLOSE_CONFLICT = std::string(">>>>>>>");
 
 const std::string ASResource::AS_ASSIGN = std::string("=");
 const std::string ASResource::AS_PLUS_ASSIGN = std::string("+=");
@@ -120,6 +133,8 @@ const std::string ASResource::AS_GCC_MIN_ASSIGN = std::string("<?");
 const std::string ASResource::AS_GCC_MAX_ASSIGN = std::string(">?");
 
 const std::string ASResource::AS_RETURN = std::string("return");
+const std::string ASResource::AS_CO_RETURN = std::string("co_return");
+const std::string ASResource::AS_CO_YIELD = std::string("co_yield");
 const std::string ASResource::AS_CIN = std::string("cin");
 const std::string ASResource::AS_COUT = std::string("cout");
 const std::string ASResource::AS_CERR = std::string("cerr");
@@ -311,10 +326,20 @@ void ASResource::buildHeaders(std::vector<const std::string*>* headers, int file
  * Used by ONLY ASBeautifier.cpp
  *
  * @param indentableHeaders     a reference to the vector to be built.
+ * @param fileType              the type of the files being processed.
  */
-void ASResource::buildIndentableHeaders(std::vector<const std::string*>* indentableHeaders)
+void ASResource::buildIndentableHeaders(std::vector<const std::string*>* indentableHeaders, int fileType)
 {
 	indentableHeaders->emplace_back(&AS_RETURN);
+
+	// the C++20 coroutine statements are continued like 'return'
+	if (fileType == C_TYPE)
+	{
+		indentableHeaders->emplace_back(&AS_CO_RETURN);
+		indentableHeaders->emplace_back(&AS_CO_YIELD);
+	}
+
+	sort(indentableHeaders->begin(), indentableHeaders->end(), sortOnName);
 }
 
 /**
@@ -353,8 +378,10 @@ void ASResource::buildIndentableMacros(std::vector<const std::pair<const std::st
  * Used by ONLY ASBeautifier.cpp
  *
  * @param nonAssignmentOperators       a reference to the vector to be built.
+ * @param fileType              language identifier.
+ *
  */
-void ASResource::buildNonAssignmentOperators(std::vector<const std::string*>* nonAssignmentOperators)
+void ASResource::buildNonAssignmentOperators(std::vector<const std::string*>* nonAssignmentOperators, int fileType)
 {
 	const size_t elements = 16;
 	nonAssignmentOperators->reserve(elements);
@@ -364,16 +391,19 @@ void ASResource::buildNonAssignmentOperators(std::vector<const std::string*>* no
 	nonAssignmentOperators->emplace_back(&AS_MINUS_MINUS);
 	nonAssignmentOperators->emplace_back(&AS_NOT_EQUAL);
 	nonAssignmentOperators->emplace_back(&AS_GR_EQUAL);
-	nonAssignmentOperators->emplace_back(&AS_GR_GR_GR);
 	nonAssignmentOperators->emplace_back(&AS_GR_GR);
 	nonAssignmentOperators->emplace_back(&AS_LS_EQUAL);
-	nonAssignmentOperators->emplace_back(&AS_LS_LS_LS);
 	nonAssignmentOperators->emplace_back(&AS_LS_LS);
 	nonAssignmentOperators->emplace_back(&AS_ARROW);
 	nonAssignmentOperators->emplace_back(&AS_AND);
 	nonAssignmentOperators->emplace_back(&AS_OR);
 	nonAssignmentOperators->emplace_back(&AS_LAMBDA);
 	nonAssignmentOperators->emplace_back(&AS_DOT);
+
+	if (fileType == JAVA_TYPE) {
+		nonAssignmentOperators->emplace_back(&AS_GR_GR_GR);
+		nonAssignmentOperators->emplace_back(&AS_LS_LS_LS);
+	}
 
 	assert(nonAssignmentOperators->size() < elements);
 	sort(nonAssignmentOperators->begin(), nonAssignmentOperators->end(), sortOnLength);
@@ -385,6 +415,8 @@ void ASResource::buildNonAssignmentOperators(std::vector<const std::string*>* no
  * NOTE: Non-paren headers should also be included in the headers vector.
  *
  * @param nonParenHeaders       a reference to the std::vector to be built.
+ * @param fileType              language identifier.
+ *
  */
 void ASResource::buildNonParenHeaders(std::vector<const std::string*>* nonParenHeaders, int fileType, bool beautifier)
 {
@@ -500,9 +532,9 @@ void ASResource::buildOperators(std::vector<const std::string*>* operators, int 
 		operators->emplace_back(&AS_EQUAL_JS);
 	}
 	if (fileType == SHARP_TYPE)
-    {
-    	operators->emplace_back(&AS_COALESCE_CS);
-    }
+	{
+		operators->emplace_back(&AS_COALESCE_CS);
+	}
 	assert(operators->size() < elements);
 	sort(operators->begin(), operators->end(), sortOnLength);
 }
@@ -631,7 +663,7 @@ void ASResource::buildPreDefinitionHeaders(std::vector<const std::string*>* preD
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
 // check if a specific line position contains a header.
-const std::string* ASBase::findHeader(const std::string& line, int i,
+const std::string* ASBase::findHeader(std::string_view line, int i,
                                       const std::vector<const std::string*>* possibleHeaders) const
 {
 	assert(isCharPotentialHeader(line, i));
@@ -660,9 +692,9 @@ const std::string* ASBase::findHeader(const std::string& line, int i,
 		// the following accessor definitions are NOT headers
 		// goto default; is NOT a header
 		// default(int) keyword in C# is NOT a header
-		if ((header == &AS_GET
-		        || header == &AS_SET
-		        || header == &AS_DEFAULT)
+		if ((header == &ASResource::AS_GET
+		        || header == &ASResource::AS_SET
+		        || header == &ASResource::AS_DEFAULT)
 		        && (peekChar == '.' || peekChar == ';' || peekChar == '(' || peekChar == '='))
 			break;
 		return header;
@@ -671,7 +703,7 @@ const std::string* ASBase::findHeader(const std::string& line, int i,
 }
 
 // check if a specific line position contains a keyword.
-bool ASBase::findKeyword(const std::string& line, int i, const std::string& keyword) const
+bool ASBase::findKeyword(std::string_view  line, int i, std::string_view keyword) const
 {
 	assert(isCharPotentialHeader(line, i));
 	// check the word
@@ -700,7 +732,7 @@ bool ASBase::findKeyword(const std::string& line, int i, const std::string& keyw
 }
 
 // check if a specific line position contains an operator.
-const std::string* ASBase::findOperator(const std::string& line, int i,
+const std::string* ASBase::findOperator(std::string_view line, int i,
                                         const std::vector<const std::string*>* possibleOperators) const
 {
 	assert(isCharPotentialOperator(line[i]));
@@ -721,7 +753,7 @@ const std::string* ASBase::findOperator(const std::string& line, int i,
 
 // get the current word on a line
 // index must point to the beginning of the word
-std::string ASBase::getCurrentWord(const std::string& line, size_t index) const
+std::string_view ASBase::getCurrentWord(std::string_view line, size_t index) const
 {
 	//assert(isCharPotentialHeader(line, index));
 	size_t lineLength = line.length();
@@ -729,8 +761,8 @@ std::string ASBase::getCurrentWord(const std::string& line, size_t index) const
 	for (i = index; i < lineLength; i++)
 	{
 		if (!isLegalNameChar(line[i])
-			|| ( (isCStyle() || isJavaStyle()) && i > index && line[i]=='.')
-			)
+		        || ( (isCStyle() || isJavaStyle()) && i > index && line[i] == '.')
+		   )
 			break;
 	}
 	return line.substr(index, i - index);
@@ -739,21 +771,21 @@ std::string ASBase::getCurrentWord(const std::string& line, size_t index) const
 // check if a specific character can be used in a legal variable/method/class name
 bool ASBase::isLegalNameChar(char ch) const
 {
-	if (isWhiteSpace(ch))
+	if (std::isblank(ch))
 		return false;
 	if ((unsigned char) ch > 127)
 		return false;
 	return (isalnum((unsigned char) ch)
-            || ch == '_'
-            || (!isSharpStyle() && ch == '.' )
+	        || ch == '_'
+	        || (!isSharpStyle() && ch == '.' )
 	        || (isJavaStyle() && ch == '$')
 	        || (isSharpStyle() && ch == '@'));  // may be used as a prefix
 }
 
 // check if a specific character can be part of a header
-bool ASBase::isCharPotentialHeader(const std::string& line, size_t i) const
+bool ASBase::isCharPotentialHeader(std::string_view line, size_t i) const
 {
-	assert(!isWhiteSpace(line[i]));
+	assert(!std::isblank(line[i]));
 	char prevCh = ' ';
 	if (i > 0)
 		prevCh = line[i - 1];
@@ -767,7 +799,7 @@ bool ASBase::isCharPotentialHeader(const std::string& line, size_t i) const
 // check if a specific character can be part of an operator
 bool ASBase::isCharPotentialOperator(char ch) const
 {
-	assert(!isWhiteSpace(ch));
+	assert(!std::isblank(ch));
 	if ((unsigned) ch > 127)
 		return false;
 	return (ispunct((unsigned char) ch)
@@ -787,7 +819,7 @@ bool ASBase::isDigit(char ch) const
 }
 
 // check if a specific character is a digit separator
-bool ASBase::isDigitSeparator(const std::string& line, int i) const
+bool ASBase::isDigitSeparator(std::string_view line, int i) const
 {
 	assert(line[i] == '\'');
 	// casting to (unsigned char) eliminates negative characters
@@ -800,7 +832,7 @@ bool ASBase::isDigitSeparator(const std::string& line, int i) const
 }
 
 // peek at the next unread character.
-char ASBase::peekNextChar(const std::string& line, int i) const
+char ASBase::peekNextChar(std::string_view  line, int i) const
 {
 	char ch = ' ';
 	size_t peekNum = line.find_first_not_of(" \t", i + 1);

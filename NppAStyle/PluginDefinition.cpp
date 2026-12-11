@@ -148,7 +148,7 @@ void commandMenuCleanUp()
 
 
 // This function help you to initialize your plugin commands
-bool setCommand( size_t index, TCHAR *cmdName, PFUNCPLUGINCMD pFunc, ShortcutKey *sk, bool check0nInit )
+bool setCommand( size_t index, const wchar_t *cmdName, PFUNCPLUGINCMD pFunc, ShortcutKey *sk, bool check0nInit )
 {
 	if( index >= nbFunc )
 		return false;
@@ -255,13 +255,13 @@ void AStyleCode( const char *textBuffer, const NppAStyleOption &m_astyleOption, 
 	{
 		out << formatter.nextLine();
 		if( formatter.hasMoreLines() )
-			out << streamIterator.getOutputEOL();
+			out << streamIterator.getLastOutputEOL();
 		else
 		{
 			// this can happen if the file if missing a closing bracket and break-blocks is requested
 			if( formatter.getIsLineReady() )
 			{
-				out << streamIterator.getOutputEOL();
+				out << streamIterator.getLastOutputEOL();
 				out << formatter.nextLine();
 			}
 		}
