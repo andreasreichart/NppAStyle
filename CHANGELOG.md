@@ -22,6 +22,11 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
   meaningfully changed by this fork.
 
 ### Changed
+- About dialog redesigned: the 26-control `IDD_ABOUT_DLG` template was replaced
+  by a read-only Scintilla text view (like the ReadMe dialog); the dynamic
+  header is built at runtime from the `NppAStyleVersion.h` macros and the prose
+  lives in `NppAStyle/about.txt` (a `READMEDATA` resource). Version strings in
+  the About UI now always match the header without any `.rc` editing.
 - Vendored Artistic Style library updated **3.4 → 3.6.29** (final upstream
   release; includes JS-mode formatter fixes and new options; upstream
   relicensed AStyle from GPL v3 to MIT).

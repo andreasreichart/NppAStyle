@@ -18,15 +18,13 @@
 #define NPPASTYLE_AUTHOR_STRING				"YWX"
 #define NPPASTYLE_VERSION_STRING			"0.2.9"
 #define NPPASTYLE_VERSION_RELEASEDATE		"December 2023"
+#define NPPASTYLE_VERSION_AUTHOR_MAIL       "wxFortranIndent@163.com"
 
-#define ASTYLE_VERSION_HASH					"5543ebd589fdaade"
-#define ASTYLE_VERSION_CODE					"3.6.29"
-
-
-#define NPPASTYLE_YWX_FORK_HASH				"93c86794e14528d6"
-#define NPPASTYLE_CONTRIBUTOR				"Andreas 'Jimi' Reichart"
-#define NPPASTYLE_CONTR_RELEASEDATE			"2026 12 12"
-#define NPPASTYLE_CONTR_RELEASE_VALUE		1,0,0
-#define NPPASTYLE_CONTR_RELEASE_STRING		"1.0.0"
+constexpr const char* ASTYLE_VERSION_HASH				= "5543ebd589fdaade";
+constexpr const char* ASTYLE_VERSION_CODE				= "3.6.29";
+constexpr const char* NPPASTYLE_YWX_FORK_HASH			= "93c86794e14528d6";
+constexpr const char* NPPASTYLE_CONTRIBUTOR				= "Andreas 'Jimi' Reichart";
+constexpr const char* NPPASTYLE_CONTR_RELEASEDATE		= "2026 December 12";
+constexpr const char* NPPASTYLE_CONTR_RELEASE_STRING	= "1.0.0";
 
 #endif // _NPP_ASTYLE_VERSION_H

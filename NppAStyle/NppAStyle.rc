@@ -172,39 +172,13 @@ BEGIN
     PUSHBUTTON      "Export",IDC_BTN_INI_EXPORT,110,290,40,14
 END
 
-IDD_ABOUT_DLG DIALOGEX 0, 0, 260, 218
+IDD_ABOUT_DLG DIALOGEX 0, 0, 430, 250
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "About NppAStyle"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    PUSHBUTTON      "OK",IDOK,105,199,50,14
-    GROUPBOX        "Artistic Style plugin for Notepad++",IDC_STATIC,7,5,246,50,BS_CENTER
-    LTEXT           "Release:",IDC_LBL_VERSION_CONTR,15,20,35,8
-    LTEXT           "1.0.0",IDC_LBL_VERSION_CONTR_NPPASTYLE,55,20,30,8
-    LTEXT           "2026 12 12",IDC_LBL_RELEASE_DATE,90,20,60,8
-    LTEXT           "Maintainer:",IDC_LBL_MAINTAINER,15,32,45,8
-    LTEXT           "Andreas 'Jimi' Reichart",IDC_LBL_MAINTAINER_NPPASTYLE,65,32,170,8
-    LTEXT           "Website:",IDC_LBL_WEBSITE,15,44,45,8
-    LTEXT           "https://github.com/andreasreichart/NppAStyle",IDC_LBL_WEBSITE_NPPASTYLE,65,44,170,8
-    GROUPBOX        "Based on",IDC_STATIC,7,60,246,74,BS_CENTER
-    LTEXT           "Author:",IDC_LBL_AUTHOR,15,73,45,8
-    LTEXT           "YWX",IDC_LBL_AUTHOR_NPPASTYLE,65,73,30,8
-    LTEXT           "YWX <wxFortranIndent@163.com>",IDC_LBL_AUTHOR_MAIL,97,73,145,8
-    LTEXT           "Base version:",IDC_LBL_VERSION,15,85,45,8
-    LTEXT           "0.2.9",IDC_LBL_VERSION_NPPASTYLE,65,85,30,8
-    LTEXT           "December 2023",IDC_LBL_BASE_DATE,97,85,90,8
-    LTEXT           "Fork of:",IDC_LBL_FORK_OF,15,97,45,8
-    LTEXT           "github.com/ywx/NppAStyle @",IDC_LBL_FORK_URL,65,97,102,8
-    LTEXT           "93c86794e14528d6",IDC_LBL_FORK_OF_NPPASTYLE,167,97,83,8
-    LTEXT           "Formatter:",IDC_LBL_FORMATTER,15,109,45,8
-    LTEXT           "3.6.29",IDC_LBL_VERSION_ASTYLE,65,109,30,8
-    LTEXT           "Artistic Style library (MIT License)",IDC_LBL_FORMATTER_NOTE,97,109,150,8
-    LTEXT           "AStyle source commit:",IDC_LBL_ASTYLE_HASH_LABEL,15,121,55,8
-    LTEXT           "5543ebd589fdaade",IDC_LBL_ASTYLE_HASH,73,121,172,8
-    LTEXT           "Licence:",IDC_LBL_LICENCE_PLUGIN,15,139,45,8
-    LTEXT           "GNU GPL version 3 (plugin) - Artistic Style: MIT",IDC_LBL_LICENCE_NPPASTYLE,65,139,175,8
-    LTEXT           "Thanks to the developers of Artistic Style (Tal Davidson,\nAndre Simon, Jim Pattee), Scintilla (Neil Hodgson) and Notepad++ (Don HO).",IDC_LBL_THANKS,15,149,240,24
-    LTEXT           "This program comes with ABSOLUTELY NO WARRANTY; for details see\nLICENSE, NOTICE and CHANGELOG.md of the distribution.",IDC_LBL_WARRANTY,15,176,240,22
+    PUSHBUTTON      "OK",IDOK,175,230,50,14
+    CONTROL         "",IDC_TXT_ABOUT,"Scintilla",WS_CHILD | WS_VISIBLE | WS_BORDER,7,7,416,210
 END
 
 IDD_README_DLG DIALOGEX 0, 0, 400, 250
@@ -265,6 +239,8 @@ END
 txt_Readme              READMEDATA              "..\\readme.txt"
 
 txt_Democode            READMEDATA              "democode.txt"
+
+txt_About               READMEDATA              "about.txt"
 
 
 /////////////////////////////////////////////////////////////////////////////

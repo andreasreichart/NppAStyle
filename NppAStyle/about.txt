@@ -1,0 +1,24 @@
+
+Licence
+-------
+This program is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation; either version 3 of the License, or (at your option) any later
+version. The bundled Artistic Style library is provided under the MIT License.
+The full license texts (LICENSE, licenses/) and third-party attributions
+(NOTICE, AUTHORS) ship with this distribution.
+
+Thanks
+------
+Thanks to the developers of Artistic Style (Tal Davidson, Andre Simon,
+Jim Pattee), Scintilla (Neil Hodgson) and Notepad++ (Don HO), and to YWX
+for the original NppAStyle plugin.
+
+Warranty
+--------
+This program comes with ABSOLUTELY NO WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See LICENSE, NOTICE and CHANGELOG.md of the distribution for details.
+
+Report issues for this fork at:
+    https://github.com/andreasreichart/NppAStyle/issues

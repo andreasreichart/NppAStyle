@@ -4,37 +4,13 @@
 //
 #define txt_Readme                      110
 #define txt_Democode                    111
+#define txt_About                       112
 
 #define IDD_README_DLG                  1100
 #define IDC_TXT_README                  1101
 
 #define IDD_ABOUT_DLG                   1200
-#define IDC_LBL_AUTHOR                  (IDD_ABOUT_DLG + 1)
-#define IDC_LBL_AUTHOR_NPPASTYLE        (IDD_ABOUT_DLG + 2)
-#define IDC_LBL_VERSION                 (IDD_ABOUT_DLG + 3)
-#define IDC_LBL_VERSION_NPPASTYLE       (IDD_ABOUT_DLG + 4)
-#define IDC_LBL_LICENCE                 (IDD_ABOUT_DLG + 5)
-#define IDC_LBL_LICENCE_NPPASTYLE       (IDD_ABOUT_DLG + 6)
-#define IDC_LBL_WEBSITE                 (IDD_ABOUT_DLG + 7)
-#define IDC_LBL_WEBSITE_NPPASTYLE       (IDD_ABOUT_DLG + 8)
-#define IDC_LBL_THANKS                  (IDD_ABOUT_DLG + 9)
-#define IDC_LBL_RELEASE_DATE            (IDD_ABOUT_DLG + 10)
-#define IDC_LBL_VERSION_ASTYLE          (IDD_ABOUT_DLG + 11)
-#define IDC_LBL_VERSION_CONTR           (IDD_ABOUT_DLG + 12)
-#define IDC_LBL_VERSION_CONTR_NPPASTYLE (IDD_ABOUT_DLG + 13)
-#define IDC_LBL_MAINTAINER              (IDD_ABOUT_DLG + 14)
-#define IDC_LBL_MAINTAINER_NPPASTYLE    (IDD_ABOUT_DLG + 15)
-#define IDC_LBL_FORK_OF                 (IDD_ABOUT_DLG + 16)
-#define IDC_LBL_FORK_OF_NPPASTYLE       (IDD_ABOUT_DLG + 17)
-#define IDC_LBL_FORMATTER               (IDD_ABOUT_DLG + 18)
-#define IDC_LBL_ASTYLE_HASH             (IDD_ABOUT_DLG + 19)
-#define IDC_LBL_WARRANTY                (IDD_ABOUT_DLG + 20)
-#define IDC_LBL_AUTHOR_MAIL             (IDD_ABOUT_DLG + 21)
-#define IDC_LBL_BASE_DATE               (IDD_ABOUT_DLG + 22)
-#define IDC_LBL_FORK_URL                (IDD_ABOUT_DLG + 23)
-#define IDC_LBL_ASTYLE_HASH_LABEL       (IDD_ABOUT_DLG + 24)
-#define IDC_LBL_FORMATTER_NOTE          (IDD_ABOUT_DLG + 25)
-#define IDC_LBL_LICENCE_PLUGIN          (IDD_ABOUT_DLG + 26)
+#define IDC_TXT_ABOUT                   (IDD_ABOUT_DLG + 1)
 
 #define IDD_ASTYLE_PREVIEW_DLG          1300
 #define IDC_GRP_PREVIEW                 (IDD_ASTYLE_PREVIEW_DLG + 1)
