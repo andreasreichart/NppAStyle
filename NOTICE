@@ -1,0 +1,35 @@
+NppAStyle
+Copyright (c) YWX <wxFortranIndent@163.com>
+Fork maintained by Andreas Reichart <andreas.reichart@gmail.com> since 2026
+(https://github.com/andreasreichart/NppAStyle, fork of
+https://github.com/ywx/NppAStyle)
+
+This program is free software licensed under the GNU General Public License,
+version 3 (see LICENSE). Modified versions of this program carry notices of
+modification; see CHANGELOG.md.
+
+This product bundles third-party open source software:
+
+1. Artistic Style (AStyle) 3.6.29 — static library (AStyleLib/)
+   Copyright (c) 2023 The Artistic Style Authors.
+   Licensed under the MIT License (licenses/AStyle-License.md).
+   Original author: Tal Davidson.
+   Maintained by: Andre Simon, Jim Pattee.
+   https://gitlab.com/saalen/astyle
+   Note: AStyle was GPL-licensed up to version 3.4 and was relicensed
+   to MIT by its authors in the 3.5/3.6 maintenance releases.
+
+2. Notepad++ plugin interface headers (PluginInterface.h,
+   Notepad_plus_msgs.h, menuCmdID.h) and DockingFeature/ classes
+   Copyright (C) Notepad++ contributors, Don HO <don.h@free.fr>.
+   Licensed under the GNU General Public License v3 or later.
+   https://notepad-plus-plus.org/
+
+3. Scintilla headers (Scintilla.h, Sci_Position.h)
+   Copyright 1998-2021 by Neil Hodgson <neilh@scintilla.org>.
+   Licensed under the Scintilla license (licenses/Scintilla-License.txt).
+   https://www.scintilla.org/
+
+"Notepad++" and "Artistic Style" are the names of their respective
+projects; this plugin is an independent, unofficial fork and is not
+endorsed by or affiliated with the Notepad++ or AStyle projects.

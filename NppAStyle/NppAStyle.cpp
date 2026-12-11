@@ -15,6 +15,10 @@
 //along with this program; if not, write to the Free Software
 //Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
+//Modified Dec 2026 by Andreas Reichart <andreas.reichart@gmail.com>
+//(NppAStyle fork maintenance: wchar_t plugin interface for Notepad++ 8.x;
+//see CHANGELOG.md). Portions Copyright (c) 2026 Andreas Reichart.
+
 #include "PluginDefinition.h"
 
 extern FuncItem funcItem[nbFunc];

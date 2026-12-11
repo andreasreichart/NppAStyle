@@ -14,9 +14,19 @@ Name:      NppAStyle
 Author:    YWX (wxFortranIndent@163.com)
 Created:   2023-12
 Copyright: (c) YWX <wxFortranIndent@163.com>
-License:   GNU General Public License, version 3
+           Portions Copyright (c) 2026 Andreas Reichart
+License:   GNU General Public License, version 3 (see LICENSE);
+           bundled third-party licenses see NOTICE and licenses/
 
-Send bug reports and questions to YWX <wxFortranIndent@163.com>.
+THIS IS A FORK: this version is maintained by Andreas Reichart since
+December 2026 at https://github.com/andreasreichart/NppAStyle (fork of
+the original, dormant project by YWX, https://github.com/ywx/NppAStyle).
+Modified since version 0.2.9; a list of changes is in CHANGELOG.md.
+Notable fork changes: updated to Notepad++ 8.x, compiled with Visual
+Studio 2026, Artistic Style library updated to 3.6.29 (MIT).
+
+Send bug reports for this fork to https://github.com/andreasreichart/NppAStyle/issues
+(original author: YWX <wxFortranIndent@163.com>).
 
 Please notice that often trying to correct the bug yourself is the
 quickest way to fix it. Even if you fail to do it, you may
@@ -25,11 +35,11 @@ it. We also give much higher priority to bug reports with patches
 fixing the problems so this ensures that your report will be
 addressed sooner.
 
-To get the source code, please visit https://github.com/ywx/NppAStyle
-Get a local copy of the Artistic Style Plugin For Notepad++ repository with this command:
-git clone git://github.com/ywx/NppAStyle.git NppAStyle-Code
+To get the source code, please visit https://github.com/andreasreichart/NppAStyle
+Get a local copy of the repository with this command:
+git clone https://github.com/andreasreichart/NppAStyle.git NppAStyle-Code
 
-Download NppAStyle.zip (include NppAStyle.dll) from https://github.com/ywx/NppAStyle/releases
+Download NppAStyle.zip (include NppAStyle.dll) from https://github.com/andreasreichart/NppAStyle/releases
 
 For information on Git，please see http://git-scm.com/ or https://github.com/git/git
 For information on Git for Windows，please see http://msysgit.github.io/

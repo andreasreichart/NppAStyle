@@ -4,7 +4,10 @@
  * Author:      YWX (wxFortranIndent@163.com)
  * Created:     2015-7-31
  * Copyright:   (c) YWX <wxFortranIndent@163.com>
+ *              Portions (c) 2026 Andreas Reichart <andreas.reichart@gmail.com>
  * Licence:     GNU General Public License, version 3
+ * Modified:    Dec 2026, NppAStyle fork maintenance (Notepad++ 8.x and
+ *              AStyle 3.6 adaptation); see CHANGELOG.md
  **************************************************************/
 
 #include "PluginDefinition.h"

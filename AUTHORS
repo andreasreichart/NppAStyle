@@ -1,0 +1,20 @@
+NppAStyle — Authors and Contributors
+====================================
+
+Fork maintainer (2026 - present)
+    Andreas Reichart <andreas.reichart@gmail.com>
+    https://github.com/andreasreichart/NppAStyle
+
+Original NppAStyle author
+    YWX <wxFortranIndent@163.com>
+    https://github.com/ywx/NppAStyle
+
+Bundled third-party sources (see NOTICE and licenses/)
+    Artistic Style 3.6.29
+        The Artistic Style Authors (MIT)
+        Original author: Tal Davidson
+        Maintainers: Andre Simon, Jim Pattee
+    Notepad++ headers / DockingFeature
+        Don HO and the Notepad++ contributors (GPL v3 or later)
+    Scintilla headers
+        Neil Hodgson (Scintilla license)
