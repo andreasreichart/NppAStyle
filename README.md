@@ -34,8 +34,7 @@ msbuild NppAStyle.sln /p:Configuration=UnicodeRelease /p:Platform=x64
 
 Requires Visual Studio 2026 (MSVC toolset `v145`, set in both project files).
 Output: `build\x64\NppAStyle.dll`. Only the DLL
-needs to be deployed. Architecture and data flow are described in
-[`AGENTS.md`](AGENTS.md).
+needs to be deployed.
 
 ## Limitations of Format Selection
 

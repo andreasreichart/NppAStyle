@@ -1,10 +1,13 @@
 # Builds both solution configurations on every push / pull request.
-# Pushing a tag v* additionally drafts a GitHub Release carrying the x64 DLL.
+# Pushing a tag v* additionally drafts a GitHub Release carrying one zip per
+# bitness (Notepad++ silently ignores a plugin DLL whose bitness does not
+# match the editor, so the two builds must not share one zip).
 name: CI
 
 on:
   push:
-    branches: [ main, devel ]
+    # the fork's branches are master and devel (not "main")
+    branches: [ master, devel ]
     tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
@@ -14,7 +17,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # never cancel a release build started by a tag push
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
@@ -41,7 +45,11 @@ jobs:
           "$MSBUILD" NppAStyle.sln -p:Configuration=UnicodeRelease -p:Platform=${{ matrix.platform }} -m -v:m \
             || "$MSBUILD" NppAStyle.sln -p:Configuration=UnicodeRelease -p:Platform=${{ matrix.platform }} -p:ToolsetOverride=v143 -m -v:m
 
-      # x64 lands in build\x64\, Win32 in build\ (OutDir of both projects)
+      # x64 lands in build\x64\, Win32 in build\ (OutDir of both projects).
+      # Keep the DLL name NppAStyle.dll in both artifacts: the legacy plugin
+      # interface takes the plugin name from getName(), not from the file
+      # name, and the artifact names/paths keep the two builds apart. The
+      # bitness itself is verified in the release job (PE header check).
       - name: Stage artifacts
         shell: bash
         run: |
@@ -49,12 +57,13 @@ jobs:
           # enabled in the project - copy it only when present.
           mkdir -p out
           if [ "${{ matrix.platform }}" = "x64" ]; then
-            cp build/x64/NppAStyle.dll out/
+            cp build/x64/NppAStyle.dll out/NppAStyle.dll
             cp build/x64/NppAStyle.pdb out/ 2>/dev/null || true
           else
-            cp build/NppAStyle.dll out/
+            cp build/NppAStyle.dll out/NppAStyle.dll
             cp build/NppAStyle.pdb out/ 2>/dev/null || true
           fi
+          ls -l out
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v5
@@ -77,19 +86,114 @@ jobs:
         uses: actions/download-artifact@v5
         with:
           name: NppAStyle-x64
-          path: staged
+          path: staged-x64
 
-      # Deployment convention: just one DLL in the plugin folder.
-      # The PDB stays in the CI artifact, not in the release zip.
-      - name: Package release zip
+      - name: Download Win32 build
+        uses: actions/download-artifact@v5
+        with:
+          name: NppAStyle-Win32
+          path: staged-win32
+
+      # Version consistency: the version lives in three
+      # places - the git tag, NppAStyleVersion.h and the literal VERSIONINFO
+      # strings of NppAStyle.rc. A tag push fails the release instead of
+      # publishing a DLL whose properties disagree with its tag.
+      - name: Check version consistency
         shell: pwsh
         run: |
-          Compress-Archive -DestinationPath NppAStyle-${{ github.ref_name }}-x64.zip `
-            -Path staged/NppAStyle.dll, LICENSE, NOTICE, readme.txt
+          $tag = '${{ github.ref_name }}' -replace '^v', ''
+          $header = Get-Content NppAStyle/NppAStyleVersion.h -Raw
+          $rc = Get-Content NppAStyle/NppAStyle.rc -Raw
+
+          $headerMatch = [regex]::Match($header, 'NPPASTYLE_CONTR_RELEASE_STRING\s*=\s*"([^"]+)"')
+          if (-not $headerMatch.Success) { throw 'NPPASTYLE_CONTR_RELEASE_STRING not found in NppAStyleVersion.h' }
+          $headerVersion = $headerMatch.Groups[1].Value
+
+          $fileVersion = [regex]::Match($rc, '"FileVersion",\s*"([^"]+)"').Groups[1].Value
+          $productVersion = [regex]::Match($rc, '"ProductVersion",\s*"([^"]+)"').Groups[1].Value
+
+          "tag            : $tag"
+          "NppAStyleVersion.h : $headerVersion"
+          "rc FileVersion     : $fileVersion"
+          "rc ProductVersion  : $productVersion"
+
+          if ($headerVersion -ne $tag -or $fileVersion -ne $tag -or $productVersion -ne $tag) {
+            throw "Version mismatch: tag v$tag is not in sync with NppAStyleVersion.h and NppAStyle.rc"
+          }
+
+      # Both zips carry a DLL named NppAStyle.dll (the plugin name comes from
+      # the exported getName(), the file name is free), so the file name can
+      # not tell the two bitnesses apart - verify the PE machine type instead
+      # and fail the release if a staged DLL does not match its zip.
+      - name: Check DLL bitness
+        shell: pwsh
+        run: |
+          function Get-PeMachine([string]$path) {
+            $fs = [IO.File]::OpenRead($path)
+            try {
+              $br = New-Object IO.BinaryReader($fs)
+              if ($br.ReadUInt16() -ne 0x5A4D) { throw "$path is not a PE file" }
+              $fs.Seek(0x3C, 'Begin') | Out-Null
+              $pe = $br.ReadUInt32()
+              if ($pe -ne 0x00004550) { throw "$path has no PE signature" }
+              $fs.Seek(4, 'Current') | Out-Null   # skip the IMAGE_FILE_HEADER base
+              return $br.ReadUInt16()
+            } finally { $fs.Dispose() }
+          }
+          # IMAGE_FILE_MACHINE_I386 = 0x014C, IMAGE_FILE_MACHINE_AMD64 = 0x8664
+          $x64 = Get-PeMachine 'staged-x64/NppAStyle.dll'
+          $win32 = Get-PeMachine 'staged-win32/NppAStyle.dll'
+          "machine  x64 build   : 0x{0:X4}" -f $x64
+          "machine  Win32 build : 0x{0:X4}" -f $win32
+          if ($x64 -ne 0x8664)  { throw 'staged-x64/NppAStyle.dll is not an x64 (AMD64) build' }
+          if ($win32 -ne 0x014C) { throw 'staged-win32/NppAStyle.dll is not a Win32 (i386) build' }
+
+      # Deployment convention: exactly one DLL per zip, named NppAStyle.dll,
+      # because it is dropped into <Notepad++>\plugins\NppAStyle\. The PDB
+      # stays in the CI artifact, not in the release zip. The zip name is the
+      # only place the bitness is announced - hence the check above.
+      - name: Package release zips
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $docs = 'LICENSE', 'NOTICE', 'AUTHORS', 'README.md', 'CHANGELOG.md', 'readme.txt'
+          Compress-Archive -DestinationPath "NppAStyle-$tag-x64.zip" `
+            -Path ( @('staged-x64/NppAStyle.dll') + $docs )
+          Compress-Archive -DestinationPath "NppAStyle-$tag-Win32.zip" `
+            -Path ( @('staged-win32/NppAStyle.dll') + $docs )
+          Get-ChildItem "NppAStyle-$tag-*.zip" | ForEach-Object { $_.Name }
+
+      # Release notes: the CHANGELOG section of this tag, plus the install hint
+      # that the bitness must match. generate_release_notes stays on as well,
+      # GitHub appends the commit list.
+      - name: Build release notes
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}' -replace '^v', ''
+          $lines = Get-Content CHANGELOG.md
+          # section of this tag: everything between its "## [x.y.z]" heading
+          # and the next "## [" heading (the heading line itself is excluded)
+          $start = ($lines | Select-String -SimpleMatch "## [$tag]" | Select-Object -First 1).LineNumber
+          if (-not $start) { $start = 0; $section = @() } else {
+            $rest = $lines[$start..($lines.Count - 1)]
+            $end = ($rest | Select-String -Pattern '^## \[' | Select-Object -First 1).LineNumber
+            if ($end) { $section = $rest[0..($end - 2)] } else { $section = $rest }
+          }
+          $body = @(
+            "Install: unpack into <Notepad++ installation>\plugins\NppAStyle\ and restart Notepad++.",
+            'The **x64** build is for current 64-bit Notepad++ installs; the **Win32** zip only works with a 32-bit Notepad++ (a mismatched plugin DLL is ignored silently).',
+            '',
+            $section
+          ) -join "`n"
+          Set-Content -Path release-notes.md -Value $body -Encoding utf8
+          Get-Content release-notes.md
 
       - name: Draft GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           draft: true
           generate_release_notes: true
-          files: NppAStyle-${{ github.ref_name }}-x64.zip
+          body_path: release-notes.md
+          files: |
+            NppAStyle-*-x64.zip
+            NppAStyle-*-Win32.zip

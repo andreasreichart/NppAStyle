@@ -587,7 +587,7 @@ void formatSelection()
 	SelectionReplaceCtx replaceCtx = { rangeStart, lineEnd, depth, & eol, false };
 
 	// group delete + insert as a single undo step and keep the formatted
-	// range selected (AGENTS.md issue #4 for this command)
+	// range selected
 	::SendMessage( curScintilla, SCI_BEGINUNDOACTION, 0, 0 );
 	AStyleCode( wrapped.c_str(), * m_astyleOption, formatReplaceSelectionCallback, curScintilla, & replaceCtx );
 	::SendMessage( curScintilla, SCI_ENDUNDOACTION, 0, 0 );

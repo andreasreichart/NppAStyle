@@ -11,7 +11,7 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
 ## [Unreleased]
 
 ### Added
-- **Format Selection** menu command (AGENTS.md issue #9): formats only the
+- **Format Selection** menu command: formats only the
   lines touched by the selection instead of the whole document. The
   selection is snapped to whole lines; the brace nesting depth before the
   selection is re-created with synthetic scope blocks so the fragment keeps
@@ -30,6 +30,12 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
   splitting a comment/string/statement, or unbalanced braces earlier in the
   file can leave the result one indent level off; file-wide options such as
   `eof-newline` have no effect on a fragment.
+- CI: version consistency check on tag pushes - the tag,
+  `NPPASTYLE_CONTR_RELEASE_STRING` (`NppAStyleVersion.h`) and the
+  `FileVersion`/`ProductVersion` literals of `NppAStyle.rc` must match, so a
+  release cannot ship a DLL whose file properties disagree with its tag.
+  Release notes are now generated from the matching
+  `CHANGELOG.md` section plus the install/bitness hint.
 - `README.md` (project front page): feature overview, installation, build
   instructions and the Format Selection limitations.
 - User-facing limitation notes for Format Selection in `readme.txt`
@@ -46,6 +52,16 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
 - `NppAStyleOptionSet::loadConfigInfo()` now restores the
   `languageAStyleOption[i].languageMode == i` invariant after loading
   (`NppAStyleOption::reset()` clears that non-persisted member).
+- CI: the push trigger listed `main`, a branch this repository does not have -
+  pushes to `master` built nothing. It now builds `master` and `devel`, and a
+  tag build is no longer cancelled by a concurrent push.
+- CI: release drafts now ship **one zip per bitness** (x64 and Win32) instead
+  of an x64-only zip; each zip carries its DLL as `NppAStyle.dll` (the plugin
+  name comes from the exported `getName()`, the file name is free) and a PE
+  header check fails the release if a staged DLL's machine type does not
+  match its zip. Both archives additionally carry `AUTHORS`, `README.md` and
+  `CHANGELOG.md` (the latter is the GPL v3 modification notice and belongs
+  in a release).
 
 ### Fixed
 - Options dialog: editing several languages in one session lost work
@@ -80,7 +96,6 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
 - License and attribution files: `LICENSE` (GPL v3), `licenses/AStyle-License.md`
   (MIT), `licenses/Scintilla-License.txt`, `NOTICE`, `AUTHORS`.
 - `CHANGELOG.md` (this file), serving as the GPL v3 §5 notice of modification.
-- `AGENTS.md` developer/architecture guide.
 - Fork release versioning (`1.0.0`, upstream base tracked separately as `0.2.9`)
   and a redesigned About dialog showing fork provenance, AStyle commit,
   third-party attributions and the GPL warranty notice.
@@ -119,7 +134,7 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
   remain compatible.
 
 ### Fixed
-- `maxCodeLength` type confusion (AGENTS.md issue #2): the member is now a
+- `maxCodeLength` type confusion: the member is now a
   plain `int` (0 = "do not change", 50..200 otherwise) instead of a `size_t`
   holding `std::string::npos`; the old code wrote a narrowing `-1` into the
   INI via `_itot()` and only round-tripped by accidental clamping. Legacy
