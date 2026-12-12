@@ -317,7 +317,7 @@ static void stylingFindText( HWND hWndPreviewCtrl, const std::string &strFind, c
 	}
 }
 
-static void previewRunProcCallback( const char *in, const char *out, HWND hwin )
+static void previewRunProcCallback( const char *in, const char *out, HWND hwin, void * /*ctx*/ )
 {
 	::SendMessage( hwin, SCI_SETTEXT, 0, ( LPARAM ) out );
 }
@@ -337,7 +337,7 @@ void NppAStyleOptionDlg::updateDlgPreviewText()
 		sptr_t pos = ::SendMessage( hWndPreviewCtrl, SCI_GETCURRENTPOS, 0, 0 );		::SendMessage( hWndPreviewCtrl, SCI_SETWRAPMODE, SC_WRAP_NONE, 0 );
 		LPARAM lw = ::SendMessage( hWndPreviewCtrl, SCI_TEXTWIDTH, STYLE_LINENUMBER, (LPARAM) "_999" );
 		::SendMessage( hWndPreviewCtrl, SCI_SETMARGINWIDTHN, 0, lw );
-		AStyleCode( m_textPreviewCode, * m_astyleOption, previewRunProcCallback, hWndPreviewCtrl );
+		AStyleCode( m_textPreviewCode, * m_astyleOption, previewRunProcCallback, hWndPreviewCtrl, NULL );
 		::SendMessage( hWndPreviewCtrl, SCI_GOTOPOS, pos, 0 );
 	}
 
@@ -570,8 +570,42 @@ void NppAStyleOptionDlg::showDlgOptionControl()
 }
 
 
+void NppAStyleOptionDlg::commitDlgOptionChanges()
+{
+	if( m_astyleOption == NULL )
+		return;
+
+	// every control handler writes into m_astyleOption immediately, so the
+	// struct is the current state of the displayed language; store it in the
+	// shared set (languageMode must keep pointing at the slot it lives in)
+	m_astyleOption->languageMode = m_languageMode;
+	astyleOptionSet->languageAStyleOption[m_languageMode] = * m_astyleOption;
+}
+
+
+void NppAStyleOptionDlg::restoreOptionSetBackup()
+{
+	if( ! m_isBackupValid )
+		return;
+
+	for( int i = 0; i < NppAStyleOptionSet::languageCount; ++i )
+	{
+		// the snapshot carries the correct languageMode member as well
+		astyleOptionSet->languageAStyleOption[i] = m_optionSetBackup.languageAStyleOption[i];
+	}
+	m_isBackupValid = false;
+}
+
+
 void NppAStyleOptionDlg::doDialog()
 {
+	// remember the state of all six languages so Cancel can discard the
+	// edits made while the dialog is open (the dialog is created once and
+	// reused, so WM_INITDIALOG is not a reliable place for this)
+	for( int i = 0; i < NppAStyleOptionSet::languageCount; ++i )
+		m_optionSetBackup.languageAStyleOption[i] = astyleOptionSet->languageAStyleOption[i];
+	m_isBackupValid = true;
+
 	if( !isCreated() )
 	{
 		updateDlgLangSetting( false );
@@ -999,10 +1033,15 @@ INT_PTR CALLBACK NppAStyleOptionDlg::DlgOptionProc( UINT Message, WPARAM wParam,
 
 						case IDC_CBB_ASTYLE_LANG_MODE:
 						{
+							// save the language that is being switched away from -
+							// otherwise the edits made for it are silently lost
+							commitDlgOptionChanges();
+
 							m_languageMode = ItemIndex;
 
 							* m_astyleOption = astyleOptionSet->languageAStyleOption[m_languageMode];
 							initDlgControl();
+							updateDlgPreviewText();
 							return TRUE;
 						}
 							break;
@@ -1123,8 +1162,15 @@ void NppAStyleOptionDlg::optionImportExport( bool isImport )
 		// Display the Open dialog box.
 		if( GetOpenFileName( &ofn ) == TRUE )
 		{
-			m_astyleOption->loadConfigInfo( astyleOptionSet->languageSectionNames[m_languageMode], ofn.lpstrFile ); // Import current Language AStyleOption
+			// Import all six language sections (NppAStyleOptionSet::loadConfigInfo()
+			// resets to the defaults first, so the file fully defines the
+			// configuration). The snapshot taken in doDialog() is deliberately
+			// left alone: pressing Cancel still reverts an import.
+			astyleOptionSet->loadConfigInfo( ofn.lpstrFile );
+
+			* m_astyleOption = astyleOptionSet->languageAStyleOption[m_languageMode];
 			initDlgControl();
+			updateDlgPreviewText();
 		}
 	}
 	else
@@ -1135,7 +1181,10 @@ void NppAStyleOptionDlg::optionImportExport( bool isImport )
 		// Display the Save dialog box.
 		if( GetSaveFileName( &ofn ) == TRUE )
 		{
-			m_astyleOption->saveConfigInfo( astyleOptionSet->languageSectionNames[m_languageMode], ofn.lpstrFile ); // Export current Language AStyleOption
+			// Export all six language sections, including the language
+			// currently being edited in the dialog
+			commitDlgOptionChanges();
+			astyleOptionSet->saveConfigInfo( ofn.lpstrFile );
 		}
 	}
 }
@@ -1159,9 +1208,11 @@ INT_PTR CALLBACK NppAStyleOptionDlg::run_dlgProc( UINT Message, WPARAM wParam, L
 			{
 				case IDOK :
 				{
-					astyleOptionSet->languageAStyleOption[m_languageMode] = * m_astyleOption;
-					// m_astyleOption->saveConfigInfo( astyleOptionSet->languageSectionNames[m_languageMode] ); // Save current Language AStyleOption
+					// commit the language currently displayed; the other five
+					// were already committed when they were switched away from
+					commitDlgOptionChanges();
 					astyleOptionSet->saveConfigInfo(); // Save All Language AStyleOption
+					m_isBackupValid = false;
 
 					display( FALSE );
 				}
@@ -1169,6 +1220,11 @@ INT_PTR CALLBACK NppAStyleOptionDlg::run_dlgProc( UINT Message, WPARAM wParam, L
 
 				case IDCANCEL :
 				{
+					// the option set is updated eagerly while the dialog is
+					// open (so switching languages cannot lose edits) - undo
+					// everything here and do not touch the INI file
+					restoreOptionSetBackup();
+
 					display( FALSE );
 				}
 					return TRUE;
@@ -1186,6 +1242,16 @@ INT_PTR CALLBACK NppAStyleOptionDlg::run_dlgProc( UINT Message, WPARAM wParam, L
 			}
 		}
 			break;
+
+		case WM_CLOSE :
+		{
+			// the caption has a system menu (WS_SYSMENU), so the X button and
+			// Alt+F4 must behave like Cancel - otherwise the default handler
+			// destroys the window and isCreated() stays stale
+			restoreOptionSetBackup();
+			display( FALSE );
+		}
+			return TRUE;
 
 		default :
 			break;

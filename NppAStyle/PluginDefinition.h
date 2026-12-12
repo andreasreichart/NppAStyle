@@ -43,7 +43,7 @@ extern const wchar_t* NPP_PLUGIN_NAME;
 //-- STEP 2. DEFINE YOUR PLUGIN COMMAND NUMBER --//
 //-----------------------------------------------//
 // Here define the number of your plugin commands
-const int nbFunc = 5;
+const int nbFunc = 6;
 
 
 // Initialization of your plugin data
@@ -64,10 +64,12 @@ bool setCommand( size_t index, const wchar_t *cmdName, PFUNCPLUGINCMD pFunc, Sho
 // Your plugin command functions
 
 // define pointers to callback proc formatter code
-typedef void ( * fpRunProc )( const char *in, const char *out, HWND hwin );
+// ctx carries callback-specific data (NULL when not needed), e.g. the
+// document range a formatted fragment has to be spliced back into
+typedef void ( * fpRunProc )( const char *in, const char *out, HWND hwin, void *ctx );
 
 struct NppAStyleOption;
 
-void AStyleCode( const char *textBuffer, const NppAStyleOption &m_astyleOption, fpRunProc fpRunProcHandler, HWND hwin );
+void AStyleCode( const char *textBuffer, const NppAStyleOption &m_astyleOption, fpRunProc fpRunProcHandler, HWND hwin, void *ctx );
 
 #endif // _PLUGINDEFINITION_H_

@@ -317,9 +317,26 @@ void NppAStyleOptionSet::loadConfigInfo( const TCHAR strFilePath[] )
 		iniFilePath = strFilePath;
 	}
 
+	// Import semantics are "this file defines the configuration": start from
+	// the defaults so keys missing in the file do not inherit whatever the
+	// members happened to hold before (at startup the members are defaults
+	// anyway, so this changes nothing there).
+	for (int i = 0; i < languageCount; ++i )
+	{
+		languageAStyleOption[i].reset();
+	}
+
 	for (int i = 0; i < languageCount; ++i )
 	{
 		languageAStyleOption[i].loadConfigInfo( languageSectionNames[i], iniFilePath);
+	}
+
+	// NppAStyleOption::reset() (and an import that resets before loading)
+	// clears the non-persisted languageMode member - keep the invariant
+	// languageAStyleOption[i].languageMode == i that the constructor sets up
+	for (int i = 0; i < languageCount; ++i )
+	{
+		languageAStyleOption[i].languageMode = i;
 	}
 }
 

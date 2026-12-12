@@ -70,6 +70,9 @@ UpgradeLog*.htm
 .builds
 *.pidb
 
+# The testrange: our local Notepad++ Installation
+Notepad++Local/**
+
 #-------------------------------------------------------------------------------
 # Windows
 

@@ -12,15 +12,14 @@
 
 #include "StaticDialog.h"
 #include "PluginInterface.h"
-
-struct NppAStyleOptionSet;
+#include "NppAStyleOption.h"
 
 class NppAStyleOptionDlg : public StaticDialog
 {
 	enum enumIndexOptionSet { indexBraceModifyOptions, indexIndentationOptions, indexPaddingOptions, indexFormattingOptions, indexObjectiveCOptions, indexOptionSet_Len };
 
 public:
-	NppAStyleOptionDlg() : StaticDialog(), astyleOptionSet( NULL ), m_astyleOption( NULL ), m_languageMode( 0 ), m_indexOptionSet( 0 ) {};
+	NppAStyleOptionDlg() : StaticDialog(), astyleOptionSet( NULL ), m_astyleOption( NULL ), m_isBackupValid( false ), m_languageMode( 0 ), m_indexOptionSet( 0 ) {};
 	~NppAStyleOptionDlg();
 
 	void init( HINSTANCE hInst, NppData nppData, NppAStyleOptionSet *pAstyleOptionSet )
@@ -54,6 +53,13 @@ protected :
 	void updateDlgTabsetting();
 	void updateDlgLangSetting( bool isUpdateGUI );
 	void updateDlgPreviewText();
+	// copies the controls' state of the currently displayed language back
+	// into the shared option set, so switching languages or pressing OK
+	// never drops edits made for another language
+	void commitDlgOptionChanges();
+	// reverts all six language option sets to the snapshot taken in
+	// doDialog() (used by Cancel and by the window close button)
+	void restoreOptionSetBackup();
 
 private:
 	/* Handles */
@@ -62,6 +68,12 @@ private:
 	NppAStyleOptionSet *astyleOptionSet;
 	NppAStyleOption *m_astyleOption;
 	const char *m_textPreviewCode;
+
+	// snapshot of all six language option sets taken when the dialog opens;
+	// OK persists the live set, Cancel restores this one so in-memory edits
+	// are discarded together with the INI write
+	NppAStyleOptionSet m_optionSetBackup;
+	bool m_isBackupValid;
 
 	int m_languageMode;
 

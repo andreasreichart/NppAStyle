@@ -8,6 +8,58 @@ Upstream project: https://github.com/ywx/NppAStyle (dormant since Dec 2023).
 Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
 *Unreleased* is contributed by this fork.
 
+## [Unreleased]
+
+### Added
+- **Format Selection** menu command (AGENTS.md issue #9): formats only the
+  lines touched by the selection instead of the whole document. The
+  selection is snapped to whole lines; the brace nesting depth before the
+  selection is re-created with synthetic scope blocks so the fragment keeps
+  its surrounding indentation, and the formatted fragment is spliced back
+  into the document as a single undo action, keeping the result selected.
+  AStyle's checksum safety (`getChecksumDiff()`) guards the splice: if the
+  formatter did not understand the fragment, the document is left untouched
+  and a message box explains why (no silent no-op); the ReadMe dialog text
+  points to the limitations section.
+  `fpRunProc` gained a `void *ctx` parameter for the splice range.
+  Known limitations (Artistic Style has no region/partial-file support, so
+  this is an approximation - documented for users in `readme.txt`, section
+  "Limitations of Format Selection"): selection is snapped to whole lines;
+  the base indent comes from a simple brace scan of the preceding text, so
+  `#if`/`#endif` blocks that do not pair up inside the selection, boundaries
+  splitting a comment/string/statement, or unbalanced braces earlier in the
+  file can leave the result one indent level off; file-wide options such as
+  `eof-newline` have no effect on a fragment.
+- `README.md` (project front page): feature overview, installation, build
+  instructions and the Format Selection limitations.
+- User-facing limitation notes for Format Selection in `readme.txt`
+  (section "Limitations of Format Selection", which is also the in-app
+  *ReadMe ...* text) and in the *About ...* text `NppAStyle/about.txt`.
+
+### Changed
+- Options dialog: switching the *Language* combo also refreshes the
+  live preview (previously it kept showing the previous language).
+- Options dialog **Import**/**Export** now cover all six language sections
+  instead of only the currently selected one; import resets to the
+  defaults first, so the selected file fully defines the configuration,
+  and pressing **Cancel** afterwards still reverts the import.
+- `NppAStyleOptionSet::loadConfigInfo()` now restores the
+  `languageAStyleOption[i].languageMode == i` invariant after loading
+  (`NppAStyleOption::reset()` clears that non-persisted member).
+
+### Fixed
+- Options dialog: editing several languages in one session lost work
+  (data loss). Switching the *Language* combo copied the freshly selected
+  language over `m_astyleOption` without ever writing the previous
+  language's edits back into `NppAStyleOptionSet`, so **Save** persisted
+  only the last-viewed language. The dialog now commits the displayed
+  language whenever it is switched away from (and on Save), so all six
+  languages are saved. A snapshot taken when the dialog opens is restored
+  by **Cancel** and by the window close button (`WM_CLOSE` was previously
+  unhandled, which destroyed the dialog window and left `isCreated()`
+  stale), so discarding edits works for every language and the INI file
+  stays untouched.
+
 ## [1.0.0] - 2026-12-12 (fork release)
 
 ### Added

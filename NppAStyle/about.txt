@@ -14,6 +14,18 @@ Thanks to the developers of Artistic Style (Tal Davidson, Andre Simon,
 Jim Pattee), Scintilla (Neil Hodgson) and Notepad++ (Don HO), and to YWX
 for the original NppAStyle plugin.
 
+Format Selection
+----------------
+"NppAStyle => Format Selection" formats only the selected lines. Artistic
+Style has no support for formatting part of a file, so the indentation of
+the surrounding context is reconstructed by approximation: unusual code
+before the selection (#if / #endif blocks whose braces do not pair up,
+boundaries that split a comment, string or statement, unbalanced braces)
+can leave the result one indent level off. The code is never damaged and a
+single Undo restores it; a fragment the formatter cannot parse is left
+unchanged. See "NppAStyle => ReadMe ..." (Limitations of Format Selection).
+When in doubt, format the whole document with "NppAStyle => Format Code".
+
 Warranty
 --------
 This program comes with ABSOLUTELY NO WARRANTY; without even the implied

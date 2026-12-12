@@ -50,11 +50,53 @@ How to Use NppAStyle
    Reboot Notepad++, NppAStyle menu will appear in Plugins menu.
 2, Or Use Notepad++ Menu Command : Settings => Import => Import plugin(s)...
 3, Run Menu Command : NppAStyle => Options ... , Before First Run Menu Command : NppAStyle => Format Code
+   (Use NppAStyle => Format Selection to format only the selected lines;
+    read "Limitations of Format Selection" below before relying on it.)
 
 
                      Artistic Style 3.6
                      Maintained by: Andre Simon, Jim Pattee
                      Original Author: Tal Davidson
+
+Plugin Features
+===============
+- Rich Options Dialog to select your parameters for the respective language
+- Format the complete File
+  That's pure AStyle: the whole document is handed to the formatter, which
+  sees the complete file and all its context. This is the supported,
+  well-tested mode.
+- Format selected text
+  See "Limitations of Format Selection" below - AStyle was never designed to
+  format only part of a file.
+
+Limitations of Format Selection
+===============================
+Artistic Style has no way to format a region of a file: it always formats a
+complete source unit, and it needs the surrounding context (which class,
+namespace or function you are inside) to get the indentation right. Format
+Selection therefore works by approximation, not by AStyle support:
+
+- The selection is always extended to whole lines; a partially selected line
+  is formatted completely.
+- The formatter is fed artificial wrapper blocks that reproduce how deeply
+  nested the selected lines are, and those wrappers are removed from the
+  result again. The nesting level is counted by a simple brace scan, so
+  unusual code before the selection can shift the base indentation:
+  * preprocessor conditionals (#if / #ifdef / #endif) whose braces do not
+    pair up inside the selection,
+  * selection boundaries that split a comment, a string literal or a
+    statement,
+  * unbalanced braces earlier in the file.
+  In these cases the result can come out one indent level off; your code is
+  never damaged, and one Undo restores it.
+- Some options affect the file as a whole and have no effect on a fragment,
+  notably "Newline at end of file".
+- If the formatter cannot make sense of the selected fragment, the selection
+  is deliberately left unchanged (nothing happens). Use Format Code instead.
+
+Recommendation: use Format Selection for small, self-contained regions - the
+body of a function, a single class, one statement block. When in doubt,
+format the whole file with Format Code.
 
 Brace Style Options:
 --------------------

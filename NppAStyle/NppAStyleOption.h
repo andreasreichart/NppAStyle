@@ -14,6 +14,10 @@
 #ifndef _NPP_ASTYLE_OPTION_H_
 #define _NPP_ASTYLE_OPTION_H_
 
+// the INI load/save declarations and the section-name tables use TCHAR,
+// so the header must not depend on the includer having pulled in <tchar.h>
+#include <tchar.h>
+
 namespace astyle
 {
 class ASFormatter;
