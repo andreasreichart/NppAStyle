@@ -25,7 +25,7 @@ jobs:
     name: UnicodeRelease ${{ matrix.platform }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Resolve MSBuild via vswhere instead of microsoft/setup-msbuild:
       # setup-msbuild v2 does not know the Visual Studio 18 (2026) install
@@ -45,17 +45,19 @@ jobs:
       - name: Stage artifacts
         shell: bash
         run: |
+          # Release builds emit no .pdb unless the linker /DEBUG option is
+          # enabled in the project - copy it only when present.
           mkdir -p out
           if [ "${{ matrix.platform }}" = "x64" ]; then
             cp build/x64/NppAStyle.dll out/
-            cp build/x64/NppAStyle.pdb out/ || true
+            cp build/x64/NppAStyle.pdb out/ 2>/dev/null || true
           else
             cp build/NppAStyle.dll out/
-            cp build/NppAStyle.pdb out/ || true
+            cp build/NppAStyle.pdb out/ 2>/dev/null || true
           fi
 
-      - name: Upload build artifact (DLL + PDB)
-        uses: actions/upload-artifact@v4
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v5
         with:
           name: NppAStyle-${{ matrix.platform }}
           path: out/
@@ -69,10 +71,10 @@ jobs:
       contents: write
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Download x64 build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: NppAStyle-x64
           path: staged
