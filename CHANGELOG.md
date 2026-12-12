@@ -62,8 +62,19 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
   match its zip. Both archives additionally carry `AUTHORS`, `README.md` and
   `CHANGELOG.md` (the latter is the GPL v3 modification notice and belongs
   in a release).
+- Doxygen style documentation for new and heavy-touched code.
 
 ### Fixed
+- *Format Code* (Alt+Z) no longer destroys the caret position, the
+  selection, or the undo granularity: the whole-document replace is now
+  one `SCI_BEGINUNDOACTION`/`SCI_ENDUNDOACTION` group (a single Ctrl+Z
+  undoes the formatting without swallowing unrelated typing), and caret
+  and selection ends are relocated into the formatted text. Relocation
+  uses the non-whitespace character **rank** (AStyle's checksum property
+  guarantees the non-ws stream is unchanged), so carets survive line
+  inserts/removals, re-indentation and brace-style line splitting; a
+  caret sitting inside a whitespace gap keeps its relative spot in the
+  gap. The previous code restored only the caret's line number.
 - Options dialog: editing several languages in one session lost work
   (data loss). Switching the *Language* combo copied the freshly selected
   language over `m_astyleOption` without ever writing the previous

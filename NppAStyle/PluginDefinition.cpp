@@ -201,6 +201,17 @@ int getNppCurrentLangId()
 	return langType;
 }
 
+/**
+ * @brief SCI_SETTEXT callback for whole-file formatting.
+ *
+ * Replaces the document text only when the formatter produced a
+ * different result (no-op runs leave undo/selection untouched).
+ *
+ * @param in   original document text (NUL terminated)
+ * @param out  formatted document text (NUL terminated)
+ * @param hwin Scintilla view of the document
+ * @param ctx  unused (NULL) - full-file runs need no splice context
+ */
 static void formatRunProcCallback( const char *in, const char *out, HWND hwin, void * /*ctx*/ )
 {
 	if( 0 != strcmp( in, out ) )
@@ -212,6 +223,152 @@ static void formatRunProcCallback( const char *in, const char *out, HWND hwin, v
 // checked by formatSelection() before splicing the result back in
 static int g_lastChecksumDiff = 0;
 
+/// A position in the pre-formatting document, kept for relocation into
+/// the formatted text (see mapFullFormatPos()).
+struct FullFormatPos
+{
+	sptr_t pos;            ///< position in the original document
+	const char *oldText;   ///< NUL terminated original document text (borrowed)
+};
+
+/**
+ * @brief Counts whitespace characters in the first @p count bytes.
+ * @param text  character buffer
+ * @param count number of leading bytes to examine
+ * @returns number of ' ', '\\t', '\\r' and '\\n' bytes
+ */
+static size_t wsCount( const char *text, size_t count )
+{
+	size_t n = 0;
+	for( size_t i = 0; i < count; ++i )
+		if( text[i] == ' ' || text[i] == '\t' || text[i] == '\r' || text[i] == '\n' )
+			++n;
+	return n;
+}
+
+/**
+ * @brief True for the bytes treated as whitespace by the position mapper.
+ * @param ch byte to classify
+ * @returns true for ' ', '\\t', '\\r', '\\n'
+ */
+static bool isWsChar( char ch )
+{
+	return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
+}
+
+/**
+ * @brief Fetches the whole text of a Scintilla view.
+ * @param curScintilla target Scintilla control
+ * @returns the document text (may contain any bytes; length = size())
+ */
+static std::string getScintillaText( HWND curScintilla )
+{
+	const sptr_t len = ::SendMessage( curScintilla, SCI_GETLENGTH, 0, 0 );
+	std::vector<char> buf( ( size_t ) len + 1, '\0' );
+	::SendMessage( curScintilla, SCI_GETTEXT, ( WPARAM ) len + 1, ( LPARAM ) buf.data() );
+	return std::string( buf.data(), ( size_t ) len );
+}
+
+/**
+ * @brief Maps a pre-formatting document position onto the formatted text.
+ *
+ * AStyle is checksum-safe by design: the sequence of NON-whitespace
+ * characters is identical in input and output. The position is therefore
+ * mapped by its rank in that non-whitespace stream instead of by
+ * line/column - line numbers mean nothing after a re-format that inserts
+ * or removes lines. A caret inside a whitespace gap keeps its relative
+ * spot inside the (possibly re-sized) gap.
+ *
+ * Contract verified by tests/algorithm/test_format_position_map.py.
+ *
+ * @param fp       position plus borrowed pre-formatting text
+ * @param newText  current (formatted) document text
+ * @returns position in @p newText, clamped to [0, newText.size()]
+ */
+static sptr_t mapFullFormatPos( const FullFormatPos &fp, const std::string &newText )
+{
+	const char *oldText = fp.oldText;
+	const size_t oldLen = strlen( oldText );
+	const size_t newLen = newText.size();
+	const char *newTextP = newText.c_str();
+	const sptr_t pos = fp.pos < 0 ? 0 : ( fp.pos > ( sptr_t ) oldLen ? ( sptr_t ) oldLen : fp.pos );
+
+	// rank = non-ws chars strictly before pos; the surrounding ws runs
+	size_t q = ( size_t ) pos;
+	while( q > 0 && isWsChar( oldText[q - 1] ) )
+		--q;
+	size_t p = ( size_t ) pos;
+	while( p < oldLen && isWsChar( oldText[p] ) )
+		++p;
+	const size_t rank = q - wsCount( oldText, q );   // non-ws chars before pos
+	const size_t m = ( size_t ) pos - q;   // ws run left of pos (all ws)
+	const size_t k = p - ( size_t ) pos;   // ws run right of pos (all ws)
+
+	// position of the non-ws char with the given rank in newText,
+	// or newLen when the text holds fewer code chars than 'rank'
+	auto charAtRank = [newTextP, newLen]( size_t wanted ) -> size_t
+	{
+		size_t nonWs = 0;
+		for( size_t i = 0; i < newLen; ++i )
+		{
+			if( ! isWsChar( newTextP[i] ) )
+			{
+				if( nonWs == wanted )
+					return i;
+				++nonWs;
+			}
+		}
+		return newLen;
+	};
+
+	if( p < oldLen )
+	{
+		if( m == 0 )
+		{
+			// caret directly after a code char (or at doc start): follow
+			// that char's copy, so line splitting of the char keeps the
+			// caret glued to it
+			if( rank == 0 )
+				return ( sptr_t ) charAtRank( 0 );
+			const size_t C = charAtRank( rank - 1 );
+			return C >= newLen ? ( sptr_t ) newLen : ( sptr_t ) C + 1;
+		}
+		// caret inside a ws gap: locate the copy of the next code char
+		// (rank) and keep the relative spot in the (re-sized) gap
+		const size_t P = charAtRank( rank );
+		if( P >= newLen )
+			return ( sptr_t ) newLen;
+		size_t Q = P;
+		while( Q > 0 && isWsChar( newTextP[Q - 1] ) )
+			--Q;
+		const size_t K = P - Q;                    // ws run left of the copy
+		return ( sptr_t )( P - ( K * m ) / ( m + k ) );
+	}
+
+	// pos is at/after the last non-ws character (trailing ws or EOF):
+	// follow the copy of the LAST non-ws character instead
+	if( q == 0 )
+		return 0;                                  // empty / ws-only document
+	const size_t C = charAtRank( rank - 1 );
+	if( C >= newLen )
+		return ( sptr_t ) newLen;                  // new text has fewer code chars
+	return ( sptr_t ) C + 1;                       // directly after the copy
+}
+
+/**
+ * @brief Runs Artistic Style over a text and hands the result to a callback.
+ *
+ * Builds an ASFormatter from @p m_astyleOption (per-language mode, plus
+ * optional tab/tab-width sync with the current Notepad++ view), pumps the
+ * text through an ASStreamIterator and invokes the handler with input and
+ * output. Records the formatter's checksum balance in g_lastChecksumDiff.
+ *
+ * @param textBuffer           source text (NUL terminated)
+ * @param m_astyleOption       option set for the active language
+ * @param fpRunProcHandler     receives (in, out, window, ctx)
+ * @param hwin                 window handle passed through to the handler
+ * @param ctx                  callback-specific context (may be NULL)
+ */
 void AStyleCode( const char *textBuffer, const NppAStyleOption &m_astyleOption, fpRunProc fpRunProcHandler, HWND hwin, void *ctx )
 {
 	astyle::ASFormatter formatter;
@@ -291,10 +448,17 @@ void AStyleCode( const char *textBuffer, const NppAStyleOption &m_astyleOption, 
 }
 
 
-// Common preflight checks for formatCode() and formatSelection():
-// maps the document language to an AStyle mode (0 C, 1 C++, 2 Java, 3 C#,
-// 4 Objective-C, 5 JavaScript) and returns the matching option set, or NULL
-// (after showing a message box) if formatting cannot run on this document.
+/**
+ * @brief Common preflight checks for formatCode() and formatSelection().
+ *
+ * Maps the document language to an AStyle mode (0 C, 1 C++, 2 Java,
+ * 3 C#, 4 Objective-C, 5 JavaScript), rejects unsupported languages,
+ * missing brace-style selection and read-only documents with a message
+ * box.
+ *
+ * @param languageMode out-param: the selected AStyle mode (only valid on success)
+ * @returns the per-language option set, or NULL if formatting cannot run
+ */
 static const NppAStyleOption *preflightFormatting( int &languageMode )
 {
 	int langType;
@@ -349,6 +513,13 @@ static const NppAStyleOption *preflightFormatting( int &languageMode )
 }
 
 
+/**
+ * @brief Formats the whole document of the active Scintilla view.
+ *
+ * Replaces the document in one undo action and restores caret and
+ * selection afterwards by non-whitespace rank mapping (see
+ * mapFullFormatPos).
+ */
 void formatCode()
 {
 	int languageMode = 0;
@@ -370,12 +541,43 @@ void formatCode()
 	}
 	::SendMessage( curScintilla, SCI_GETTEXT, ( WPARAM )textSize, ( LPARAM )textBuffer );
 
-	const sptr_t pos_cur = ::SendMessage( curScintilla, SCI_GETCURRENTPOS, 0, 0 );
-	const sptr_t lineNumber_cur = ::SendMessage( curScintilla, SCI_LINEFROMPOSITION, ( WPARAM )pos_cur, 0 );
+	// Remember caret and selection for the replacement below - the whole
+	// document is swapped out by SCI_SETTEXT, so plain positions would be
+	// meaningless afterwards; FullFormatPos relocates via the non-ws rank
+	const sptr_t currentPos = ::SendMessage( curScintilla, SCI_GETCURRENTPOS, 0, 0 );
+	const sptr_t selectionAnchor = ::SendMessage( curScintilla, SCI_GETSELECTIONSTART, 0, 0 );
+	const sptr_t selectionCaret = ::SendMessage( curScintilla, SCI_GETSELECTIONEND, 0, 0 );
+	const bool hadSelection = selectionAnchor < selectionCaret;
+	FullFormatPos caretPos = { currentPos, textBuffer };
+	FullFormatPos selStartPos = { selectionAnchor, textBuffer };
+	FullFormatPos selEndPos = { selectionCaret, textBuffer };
 
+	// one undo action for the whole replacement, so a single Ctrl+Z
+	// restores the pre-formatting state (and unrelated typing stays)
+	::SendMessage( curScintilla, SCI_BEGINUNDOACTION, 0, 0 );
 	AStyleCode( textBuffer, * m_astyleOption, formatRunProcCallback, curScintilla, NULL );
+	::SendMessage( curScintilla, SCI_ENDUNDOACTION, 0, 0 );
 
-	::SendMessage( curScintilla, SCI_GOTOLINE, ( WPARAM )lineNumber_cur, 0 );
+	// restore caret / selection on the formatted text
+	const std::string newText = getScintillaText( curScintilla );
+	if( newText != textBuffer )
+	{
+		if( hadSelection )
+		{
+			const sptr_t newSelStart = mapFullFormatPos( selStartPos, newText );
+			sptr_t newSelEnd = mapFullFormatPos( selEndPos, newText );
+			if( newSelEnd < newSelStart )
+				newSelEnd = newSelStart;
+			::SendMessage( curScintilla, SCI_SETSEL, ( WPARAM ) newSelStart, ( WPARAM ) newSelEnd );
+		}
+		else
+		{
+			const sptr_t newPos = mapFullFormatPos( caretPos, newText );
+			::SendMessage( curScintilla, SCI_SETSEL, ( WPARAM ) newPos, ( WPARAM ) newPos );
+		}
+		// keep the caret visible without jumping elsewhere
+		::SendMessage( curScintilla, SCI_SCROLLCARET, 0, 0 );
+	}
 
 	::free( textBuffer );
 }
@@ -399,13 +601,19 @@ void formatCode()
 // documented for users in readme.txt, section "Limitations of Format
 // Selection" - keep both in sync when changing the algorithm.
 
-// Counts the curly-brace nesting level at the end of 'text' with a light
-// lexical scan that skips line/block comments, string and character
-// literals (with backslash escapes) and backslash line continuations.
-// The result drives the indent compensation of formatSelection(); it is
-// deliberately approximate for pathological input (unbalanced quotes in
-// dead code, preprocessor conditionals that split braces), which can only
-// shift the fragment's base indent, never corrupt it.
+/**
+ * @brief Counts the curly-brace nesting level at the end of @p text.
+ *
+ * Light lexical scan that skips line/block comments, string and character
+ * literals (with backslash escapes) and backslash line continuations.
+ * The result drives the indent compensation of formatSelection(); it is
+ * deliberately approximate for pathological input (unbalanced quotes in
+ * dead code, preprocessor conditionals that split braces), which can only
+ * shift the fragment's base indent, never corrupt it.
+ *
+ * @param text NUL terminated text preceding the selection
+ * @returns brace depth (&ge; 0)
+ */
 static int countBraceDepth( const char *text )
 {
 	int depth = 0;
@@ -446,7 +654,12 @@ static int countBraceDepth( const char *text )
 	return depth;
 }
 
-// Splits [begin,end) into lines WITHOUT their EOL characters.
+/**
+ * @brief Splits [@p begin, @p end) into lines WITHOUT their EOL characters.
+ * @param begin first byte of the range
+ * @param end   one past the last byte of the range
+ * @returns the lines in order (a trailing incomplete line is included)
+ */
 static std::vector<std::string> splitLines( const char *begin, const char *end )
 {
 	std::vector<std::string> lines;
@@ -467,20 +680,32 @@ static std::vector<std::string> splitLines( const char *begin, const char *end )
 	return lines;
 }
 
-// Callback that splices the formatted fragment back into the document,
-// replacing exactly the snapped selection range. 'ctx' describes that
-// range plus the wrapper that AStyleCode() was fed; the callback strips
-// the synthetic wrapper lines from the formatted output before inserting.
-// The caller surrounds the whole replacement with one undo action.
+/// Range plus wrapper info that lets formatReplaceSelectionCallback()
+/// splice a formatted fragment back over the snapped selection.
 struct SelectionReplaceCtx
 {
-	sptr_t anchor;          // range start
-	sptr_t caret;           // range end
-	int depth;              // number of synthetic wrapper blocks
-	const std::string *eol; // document EOL for the rejoin
-	bool isApplied;         // set once the formatted fragment was spliced in
+	sptr_t anchor;          ///< range start
+	sptr_t caret;           ///< range end
+	int depth;              ///< number of synthetic wrapper blocks
+	const std::string *eol; ///< document EOL for the rejoin
+	bool isApplied;         ///< set once the formatted fragment was spliced in
 };
 
+/**
+ * @brief Callback splicing the formatted fragment back into the document.
+ *
+ * Replaces exactly the snapped selection range described by @p ctx;
+ * strips the synthetic wrapper lines from the formatted output first
+ * (AStyle may re-flow the wrapper, so the first/last @c depth lines are
+ * removed rather than marker text searched). The checksum guard rejects
+ * fragments AStyle did not understand, leaving the document untouched.
+ * The caller surrounds the replacement with one undo action.
+ *
+ * @param in   unused (wrapped input)
+ * @param out  formatted wrapped fragment (NUL terminated)
+ * @param hwin Scintilla view of the document
+ * @param ctx  SelectionReplaceCtx* describing the splice range
+ */
 static void formatReplaceSelectionCallback( const char * /*in*/, const char *out, HWND hwin, void *ctx )
 {
 	SelectionReplaceCtx &replaceCtx = *( SelectionReplaceCtx * )ctx;
@@ -515,6 +740,16 @@ static void formatReplaceSelectionCallback( const char * /*in*/, const char *out
 	replaceCtx.isApplied = true;
 }
 
+/**
+ * @brief Formats only the lines touched by the current selection.
+ *
+ * The selection is snapped to whole lines, the brace depth before it is
+ * reproduced with synthetic "if(0) {" wrapper blocks, the fragment is
+ * formatted through the same AStyleCode() path, the wrappers are stripped
+ * and the result is spliced back in one undo action (see
+ * formatReplaceSelectionCallback and the limitations note above
+ * countBraceDepth()). Shows a message box when the fragment is rejected.
+ */
 void formatSelection()
 {
 	int languageMode = 0;
