@@ -1,0 +1,93 @@
+# Builds both solution configurations on every push / pull request.
+# Pushing a tag v* additionally drafts a GitHub Release carrying the x64 DLL.
+name: CI
+
+on:
+  push:
+    branches: [ main, devel ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ x64, Win32 ]
+    name: UnicodeRelease ${{ matrix.platform }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Resolve MSBuild via vswhere instead of microsoft/setup-msbuild:
+      # setup-msbuild v2 does not know the Visual Studio 18 (2026) install
+      # layout and leaves bash without msbuild on PATH.
+      - name: Build
+        shell: bash
+        run: |
+          VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+          INSTALL="$("$VSWHERE" -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath | tr -d '\r')"
+          MSBUILD="$(cygpath "$INSTALL/MSBuild/Current/Bin/MSBuild.exe")"
+          echo "Using: $MSBUILD"
+          "$MSBUILD" -version
+          "$MSBUILD" NppAStyle.sln -p:Configuration=UnicodeRelease -p:Platform=${{ matrix.platform }} -m -v:m \
+            || "$MSBUILD" NppAStyle.sln -p:Configuration=UnicodeRelease -p:Platform=${{ matrix.platform }} -p:ToolsetOverride=v143 -m -v:m
+
+      # x64 lands in build\x64\, Win32 in build\ (OutDir of both projects)
+      - name: Stage artifacts
+        shell: bash
+        run: |
+          mkdir -p out
+          if [ "${{ matrix.platform }}" = "x64" ]; then
+            cp build/x64/NppAStyle.dll out/
+            cp build/x64/NppAStyle.pdb out/ || true
+          else
+            cp build/NppAStyle.dll out/
+            cp build/NppAStyle.pdb out/ || true
+          fi
+
+      - name: Upload build artifact (DLL + PDB)
+        uses: actions/upload-artifact@v4
+        with:
+          name: NppAStyle-${{ matrix.platform }}
+          path: out/
+          if-no-files-found: error
+
+  release-draft:
+    # only when a version tag is pushed
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    permissions:
+      contents: write
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download x64 build
+        uses: actions/download-artifact@v4
+        with:
+          name: NppAStyle-x64
+          path: staged
+
+      # Deployment convention: just one DLL in the plugin folder.
+      # The PDB stays in the CI artifact, not in the release zip.
+      - name: Package release zip
+        shell: pwsh
+        run: |
+          Compress-Archive -DestinationPath NppAStyle-${{ github.ref_name }}-x64.zip `
+            -Path staged/NppAStyle.dll, LICENSE, NOTICE, readme.txt
+
+      - name: Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: NppAStyle-${{ github.ref_name }}-x64.zip

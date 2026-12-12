@@ -11,6 +11,12 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
 ## [1.0.0] - 2026-12-12 (fork release)
 
 ### Added
+- Continuous integration: GitHub Actions workflow (`.github/workflows/build.yml`)
+  builds `UnicodeRelease|Win32` and `UnicodeRelease|x64` on every push/PR, uploads
+  the DLL (and PDB) as build artifacts, and drafts a release with a zip containing
+  the x64 `NppAStyle.dll` plus LICENSE/NOTICE/readme.txt when a `v*` tag is pushed.
+  The compiler toolset is now an MSBuild property (`ToolsetOverride`, default
+  `v145`), so VS 2022 (v143) can build the project again.
 - First batch of new AStyle 3.6 options exposed in the Options dialog
   (Formatting Options set): **Newline at end of file** (`eof-newline`),
   **Squeeze whitespace** (`squeeze-ws`), **Maximum Empty Lines**
