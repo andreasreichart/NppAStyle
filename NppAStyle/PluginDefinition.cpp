@@ -133,6 +133,9 @@ void commandMenuInit()
 
 	setCommand( 0, TEXT( "Format Code" ), formatCode, shKey, false );
 	setCommand( 1, TEXT( "Options ..." ), openOptionDlg, NULL, false );
+	// Notepad++ turns a menu entry with a NULL function pointer into an
+	// MF_SEPARATOR menu line (see PluginsManager::addInMenuFromPMIndex);
+	// the name "---" is just the conventional, self-documenting label.
 	setCommand( 2, TEXT( "---" ), NULL, NULL, false );
 	setCommand( 3, TEXT( "ReadMe ..." ), openReadMeDlg, NULL, false );
 	setCommand( 4, TEXT( "About ..." ), openAboutDlg, NULL, false );
@@ -156,7 +159,9 @@ bool setCommand( size_t index, const wchar_t *cmdName, PFUNCPLUGINCMD pFunc, Sho
 	if( index >= nbFunc )
 		return false;
 
-	if( !pFunc )
+	// A NULL pFunc is Notepad++'s separator convention - accept it only for
+	// the "---" entry; every real command must have a handler.
+	if( !pFunc && 0 != ::lstrcmp( cmdName, TEXT( "---" ) ) )
 		return false;
 
 	lstrcpy( funcItem[index]._itemName, cmdName );
@@ -181,7 +186,8 @@ HWND getNppCurrentScintilla()
 
 int getNppVersion()
 {
-	return ::SendMessage( nppData._nppHandle, NPPM_GETNPPVERSION, TRUE, 0 );
+	// version is packed as (major << 16) | minor - fits comfortably in int
+	return ( int )::SendMessage( nppData._nppHandle, NPPM_GETNPPVERSION, TRUE, 0 );
 }
 
 int getNppCurrentLangId()
@@ -237,7 +243,7 @@ void AStyleCode( const char *textBuffer, const NppAStyleOption &m_astyleOption, 
 		HWND curScintilla = getNppCurrentScintilla();
 
 		isUseSpace = 0 == ::SendMessage( curScintilla, SCI_GETUSETABS, 0, 0 );
-		iTabSize = ::SendMessage( curScintilla, SCI_GETTABWIDTH, 0, 0 );
+		iTabSize = ( int )::SendMessage( curScintilla, SCI_GETTABWIDTH, 0, 0 );
 
 		if( isUseSpace == false )
 		{
@@ -306,33 +312,43 @@ void formatCode()
 	}
 	else
 	{
-		::MessageBox( NULL, TEXT( "AStyle only support C, C++, Objective-C, C# and Java" ), TEXT( "NppAStyle Message" ), 0 );
+		::MessageBox( nppData._nppHandle, TEXT( "NppAStyle supports only C, C++, Objective-C, C#, Java and JavaScript documents." ), TEXT( "NppAStyle Message" ), MB_ICONINFORMATION | MB_OK );
 		return;
 	}
 
 	if( astyleOptionSet.languageAStyleOption[languageMode].formattingStyle == 0 )
+	{
+		::MessageBox( nppData._nppHandle, TEXT( "No Brace Style is selected for this language.\nOpen \"NppAStyle => Options ...\" and choose a Brace Style first." ), TEXT( "NppAStyle Message" ), MB_ICONINFORMATION | MB_OK );
 		return;
+	}
 
 	HWND curScintilla = getNppCurrentScintilla();
 
 	bool isReadOnly = 0 != ::SendMessage( curScintilla, SCI_GETREADONLY, 0, 0 );
 	if( isReadOnly )
 	{
-		::MessageBox( NULL, TEXT( "Current document is read-only !" ), TEXT( "NppAStyle Message" ), 0 );
+		::MessageBox( nppData._nppHandle, TEXT( "Current document is read-only !" ), TEXT( "NppAStyle Message" ), MB_ICONWARNING | MB_OK );
 		return;
 	}
 
-	int textSize = ( int )::SendMessage( curScintilla, SCI_GETLENGTH, 0, 0 );
+	// sptr_t is Scintilla's pointer-sized signed type - use it for buffer
+	// length and positions so documents > 2 GB cannot silently truncate
+	sptr_t textSize = ::SendMessage( curScintilla, SCI_GETLENGTH, 0, 0 );
 	textSize += 1;
-	char *textBuffer = ( char * )::malloc( textSize );
+	char *textBuffer = ( char * )::malloc( ( size_t )textSize );
+	if( textBuffer == NULL )
+	{
+		::MessageBox( nppData._nppHandle, TEXT( "Not enough memory to format this document !" ), TEXT( "NppAStyle Message" ), MB_ICONERROR | MB_OK );
+		return;
+	}
 	::SendMessage( curScintilla, SCI_GETTEXT, ( WPARAM )textSize, ( LPARAM )textBuffer );
 
-	const unsigned int pos_cur = ::SendMessage( curScintilla, SCI_GETCURRENTPOS, 0, 0 );
-	const unsigned int lineNumber_cur = ::SendMessage( curScintilla, SCI_LINEFROMPOSITION, pos_cur, 0 );
+	const sptr_t pos_cur = ::SendMessage( curScintilla, SCI_GETCURRENTPOS, 0, 0 );
+	const sptr_t lineNumber_cur = ::SendMessage( curScintilla, SCI_LINEFROMPOSITION, ( WPARAM )pos_cur, 0 );
 
 	AStyleCode( textBuffer, astyleOptionSet.languageAStyleOption[languageMode], formatRunProcCallback, curScintilla );
 
-	::SendMessage( curScintilla, SCI_GOTOLINE, lineNumber_cur, 0 );
+	::SendMessage( curScintilla, SCI_GOTOLINE, ( WPARAM )lineNumber_cur, 0 );
 
 	::free( textBuffer );
 }

@@ -84,21 +84,21 @@ INT_PTR CALLBACK AboutDlg::run_dlgProc( UINT Message, WPARAM wParam, LPARAM lPar
 				HRSRC hRsrc = ::FindResource( _hInst , MAKEINTRESOURCE(resId), (LPCTSTR) TEXT("READMEDATA") );
 				if( 0 == hRsrc )
 				{
-					::MessageBox( NULL, TEXT("Error cannot Find text resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
+					::MessageBox( _nppData._nppHandle, TEXT("Error cannot Find text resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
 					return TRUE;
 				}
 
 				HGLOBAL hGlobal = ::LoadResource( _hInst, hRsrc );
 				if( 0 == hGlobal )
 				{
-					::MessageBox( NULL, TEXT("Error cannot Load text resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
+					::MessageBox( _nppData._nppHandle, TEXT("Error cannot Load text resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
 					return TRUE;
 				}
 
 				char * pData = ( char * ) ::LockResource( hGlobal );
 				if( pData == 0 )
 				{
-					::MessageBox( NULL, TEXT("Error cannot Lock text resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
+					::MessageBox( _nppData._nppHandle, TEXT("Error cannot Lock text resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
 					return TRUE;
 				}
 

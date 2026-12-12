@@ -172,7 +172,7 @@ void NppAStyleOptionDlg::updateDlgTabsetting()
 	if( m_astyleOption->isSameAsNppCurView )
 	{
 		HWND hWndNppCurrentScintilla = getNppCurrentScintilla();
-		m_astyleOption->iTabSize = ::SendMessage( hWndNppCurrentScintilla, SCI_GETTABWIDTH, 0, 0 );
+		m_astyleOption->iTabSize = (int) ::SendMessage(hWndNppCurrentScintilla, SCI_GETTABWIDTH, 0, 0);
 		m_astyleOption->isUseSpace = 0 == ::SendMessage( hWndNppCurrentScintilla, SCI_GETUSETABS, 0, 0 );
 	}
 	SendDlgItemMessage( IDC_TXT_PREVIEW, SCI_SETTABWIDTH, (WPARAM) m_astyleOption->iTabSize, 0 );
@@ -274,7 +274,9 @@ int getNppVersion();
 
 static void stylingFindText( HWND hWndPreviewCtrl, const std::string &strFind, const int searchFlags, const int styleId )
 {
-	long posEnd = ::SendMessage( hWndPreviewCtrl, SCI_GETLENGTH, 0, 0 );
+	// sptr_t is Scintilla's pointer-sized signed type - positions returned
+	// by SCI_* messages must not be narrowed on x64
+	sptr_t posEnd = ::SendMessage( hWndPreviewCtrl, SCI_GETLENGTH, 0, 0 );
 
 	if( 0 == posEnd )
 	{
@@ -291,8 +293,8 @@ static void stylingFindText( HWND hWndPreviewCtrl, const std::string &strFind, c
 	size_t lenStrFind = 0;
 	lenStrFind = strFind.size();
 
-	long lPos = 0;
-	long lPosEnd = 0;
+	sptr_t lPos = 0;
+	sptr_t lPosEnd = 0;
 
 	::SendMessage( hWndPreviewCtrl, SCI_SETSEARCHFLAGS, searchFlags, 0 );
 	::SendMessage( hWndPreviewCtrl, SCI_SETTARGETRANGE, 0, posEnd );
@@ -332,8 +334,7 @@ void NppAStyleOptionDlg::updateDlgPreviewText()
 	}
 	else
 	{
-		int pos = ::SendMessage( hWndPreviewCtrl, SCI_GETCURRENTPOS, 0, 0 );
-		::SendMessage( hWndPreviewCtrl, SCI_SETWRAPMODE, SC_WRAP_NONE, 0 );
+		sptr_t pos = ::SendMessage( hWndPreviewCtrl, SCI_GETCURRENTPOS, 0, 0 );		::SendMessage( hWndPreviewCtrl, SCI_SETWRAPMODE, SC_WRAP_NONE, 0 );
 		LPARAM lw = ::SendMessage( hWndPreviewCtrl, SCI_TEXTWIDTH, STYLE_LINENUMBER, (LPARAM) "_999" );
 		::SendMessage( hWndPreviewCtrl, SCI_SETMARGINWIDTHN, 0, lw );
 		AStyleCode( m_textPreviewCode, * m_astyleOption, previewRunProcCallback, hWndPreviewCtrl );
@@ -409,21 +410,21 @@ void NppAStyleOptionDlg::initPreviewCtrl()
 	HRSRC hRsrc = ::FindResource( _hInst , MAKEINTRESOURCE(txt_Democode), (LPCTSTR) TEXT("READMEDATA") );
 	if( 0 == hRsrc )
 	{
-		::MessageBox( NULL, TEXT("Error cannot Find \"txt_Democode\" Resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
+		::MessageBox( _nppData._nppHandle, TEXT("Error cannot Find \"txt_Democode\" Resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
 		return;
 	}
 
 	HGLOBAL hGlobal = ::LoadResource( _hInst, hRsrc );
 	if( 0 == hGlobal )
 	{
-		::MessageBox( NULL, TEXT("Error cannot Load \"txt_Democode\" Resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
+		::MessageBox( _nppData._nppHandle, TEXT("Error cannot Load \"txt_Democode\" Resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
 		return;
 	}
 
 	m_textPreviewCode = reinterpret_cast<const char *>( ::LockResource( hGlobal ) );
 	if( 0 == m_textPreviewCode )
 	{
-		::MessageBox( NULL, TEXT("Error cannot Lock \"txt_Democode\" Resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
+		::MessageBox( _nppData._nppHandle, TEXT("Error cannot Lock \"txt_Democode\" Resource!!!"), TEXT("NppAStyle Message"), MB_ICONSTOP | MB_OK );
 		return;
 	}
 }
@@ -985,7 +986,7 @@ INT_PTR CALLBACK NppAStyleOptionDlg::DlgOptionProc( UINT Message, WPARAM wParam,
 
 				if( HIWORD( wParam ) == CBN_SELCHANGE )
 				{
-					int ItemIndex = ::SendMessage( ( HWND ) lParam, ( UINT ) CB_GETCURSEL, 0, 0 );
+					int ItemIndex = ( int )::SendMessage( ( HWND ) lParam, ( UINT ) CB_GETCURSEL, 0, 0 );
 					switch( LOWORD( wParam ) )
 					{
 						case IDC_CBB_TABSIZE:

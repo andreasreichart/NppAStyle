@@ -70,6 +70,22 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
   `break` and fell through into the `IDC_CBB_MaxCodeLength` case, so
   changing the max-continuation-indent combo also silently overwrote the
   max-code-length setting with an unrelated value.
+- The `---` separator in the plugin menu is now explicitly registered as a
+  separator. `setCommand()` used to reject its `NULL` function pointer; the menu
+  looked right only because the zeroed entry coincidentally carried a `NULL`
+  `_pFunc` (which is Notepad++'s `MF_SEPARATOR` marker). `setCommand()` now
+  accepts `NULL` only for the `"---"` entry.
+- The "unsupported language" message now correctly lists JavaScript among
+  the supported languages.
+- With brace style "None", *Format Code* no longer does nothing silently —
+  it shows a hint to select a Brace Style in *Options ...* first.
+- `formatCode()` checks the `malloc` result before using the text buffer.
+- All message boxes are now owned by the Notepad++ main window (they used
+  to be unowned, e.g. appearing behind Notepad++ on multi-monitor setups).
+- Fixed x64 narrowing conversions of Scintilla message results (compiler
+  warnings C4244): document length, caret position and line numbers are now
+  held in Scintilla's pointer-sized `sptr_t` instead of `int`/`long`/
+  `unsigned int`, removing silent truncation on 64-bit builds.
 
 ## [0.2.9] - 2023-12-20 (upstream)
 
