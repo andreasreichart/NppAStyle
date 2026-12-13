@@ -25,11 +25,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ x64, Win32 ]
+        platform: [ x64, Win32, ARM64 ]
     name: UnicodeRelease ${{ matrix.platform }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Resolve MSBuild via vswhere instead of microsoft/setup-msbuild:
       # setup-msbuild v2 does not know the Visual Studio 18 (2026) install
@@ -59,6 +59,9 @@ jobs:
           if [ "${{ matrix.platform }}" = "x64" ]; then
             cp build/x64/NppAStyle.dll out/NppAStyle.dll
             cp build/x64/NppAStyle.pdb out/ 2>/dev/null || true
+          elif [ "${{ matrix.platform }}" = "ARM64" ]; then
+            cp build/ARM64/NppAStyle.dll out/NppAStyle.dll
+            cp build/ARM64/NppAStyle.pdb out/ 2>/dev/null || true
           else
             cp build/NppAStyle.dll out/NppAStyle.dll
             cp build/NppAStyle.pdb out/ 2>/dev/null || true
@@ -78,7 +81,7 @@ jobs:
           arch: ${{ matrix.platform }}
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: NppAStyle-${{ matrix.platform }}
           path: out/
@@ -92,16 +95,16 @@ jobs:
       contents: write
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Download x64 build
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: NppAStyle-x64
           path: staged-x64
 
       - name: Download Win32 build
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: NppAStyle-Win32
           path: staged-win32
@@ -193,7 +196,7 @@ jobs:
           Get-Content release-notes.md
 
       - name: Draft GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           draft: true
           generate_release_notes: true
