@@ -26,6 +26,7 @@
 #-- Build results
 [Dd]ebug/
 [Rr]elease/
+ARM64/
 x64/
 x86/
 [Bb]in/
