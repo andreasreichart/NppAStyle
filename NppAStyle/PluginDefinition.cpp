@@ -137,12 +137,12 @@ void commandMenuInit()
 
 	setCommand( 0, TEXT( "Format Code" ), formatCode, shKey, false );
 	setCommand( 1, TEXT( "Format Selection" ), formatSelection, NULL, false );
-	setCommand( 2, TEXT( "Options ..." ), openOptionDlg, NULL, false );
+	setCommand( 2, TEXT( "Undo Last Formatting" ), undoLastFormatting, NULL, false );
+	setCommand( 3, TEXT( "Options ..." ), openOptionDlg, NULL, false );
 	// Notepad++ turns a menu entry with a NULL function pointer into an
 	// MF_SEPARATOR menu line (see PluginsManager::addInMenuFromPMIndex);
 	// the name "---" is just the conventional, self-documenting label.
-	setCommand( 3, TEXT( "---" ), NULL, NULL, false );
-	setCommand( 4, TEXT( "Undo Last Formatting" ), undoLastFormatting, NULL, false );
+	setCommand( 4, TEXT( "---" ), NULL, NULL, false );
 	setCommand( 5, TEXT( "ReadMe ..." ), openReadMeDlg, NULL, false );
 	setCommand( 6, TEXT( "About ..." ), openAboutDlg, NULL, false );
 

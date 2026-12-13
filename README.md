@@ -8,9 +8,10 @@ whole files or selected lines, one undo step per run, your caret preserved.
 ## License and Provenance
 
 Maintained **fork** (since December 2026) of the dormant
-[ywx/NppAStyle](https://github.com/ywx/NppAStyle): release **1.0.0** is based on
+[ywx/NppAStyle](https://github.com/ywx/NppAStyle): fork releases are based on
 upstream 0.2.9, every change is tracked in [`CHANGELOG.md`](CHANGELOG.md), and
 it ships vendored AStyle 3.6.29 adapted to Notepad++ 8.x.
+
 Bugs: <https://github.com/andreasreichart/NppAStyle/issues>
 
 The plugin is **GNU GPL v3** ([`LICENSE`](LICENSE)); the bundled Artistic Style
@@ -35,17 +36,18 @@ Build it yourself instead? `msbuild NppAStyle.sln /p:Configuration=UnicodeReleas
 | --- | --- |
 | **Format Code** (`Alt+Z`) | Formats the whole document - pure AStyle, the supported mode; caret and selection preserved. |
 | **Format Selection** | Formats only the lines touched by the selection - see [Limitations](#limitations-of-format-selection). |
-| **Options ...** | Full AStyle option set per language, with live preview. |
 | **Undo Last Formatting** | Undoes the last action without moving your caret (Notepad++'s own Undo jumps into the change). |
+| **Options ...** | Full AStyle option set per language, with live preview. |
 | **ReadMe ...** / **About ...** | End-user documentation inside the editor. |
 
-**Configure each language first.** The six languages each have an independent
-option set (one section of
-`%APPDATA%\Notepad++\plugins\config\NppAStyle.ini`): in the Options dialog pick
-the *Language*, choose at least a **Brace Style**, *Save* (stores all six;
-*Cancel* discards). An unconfigured language has no brace style - Format Code
-then shows a hint pointing at the Options dialog instead of guessing one. The
-set for the document's language is selected automatically.
+**Configure each language first.** 
+- The six languages each have an independent option set (one section of
+  `%APPDATA%\Notepad++\plugins\config\NppAStyle.ini`): 
+  in the Options dialog pick the *Language*, choose at least a 
+  **Brace Style**, *Save* (stores all six; *Cancel* discards). 
+- An unconfigured language has no brace style - Format Code then shows a hint 
+  pointing at the Options dialog instead of guessing one. The set for the 
+  document's language is selected automatically.
 
 ### Limitations of Format Selection
 
@@ -62,5 +64,5 @@ context for indentation - so this command works by approximation:
 
 Use it for small, self-contained regions; when in doubt, format the whole file.
 
-The same limitation notes ship as plain text in [`readme.txt`](readme.txt)
+The same notes ship as plain text in [`readme.txt`](readme.txt)
 (the in-app **NppAStyle => ReadMe ...** text); both files are kept in sync.

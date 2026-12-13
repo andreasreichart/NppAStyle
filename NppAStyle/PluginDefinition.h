@@ -43,8 +43,8 @@ extern const wchar_t* NPP_PLUGIN_NAME;
 //-- STEP 2. DEFINE YOUR PLUGIN COMMAND NUMBER --//
 //-----------------------------------------------//
 // Here define the number of your plugin commands
-// (Format Code, Format Selection, Options ..., separator,
-//  Undo Last Formatting, ReadMe ..., About ...)
+// (Format Code, Format Selection, Undo Last Formatting, Options ...,
+//  separator, ReadMe ..., About ...)
 const int nbFunc = 7;
 
 

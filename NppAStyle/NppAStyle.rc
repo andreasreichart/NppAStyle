@@ -203,8 +203,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,0,0
- PRODUCTVERSION 1,0,0,0
+ FILEVERSION 1,1,0,0
+ PRODUCTVERSION 1,1,0,0
  FILEFLAGSMASK 0x17L
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -222,12 +222,12 @@ BEGIN
             VALUE "Comments", "Artistic Style plugin for Notepad++"
             VALUE "CompanyName", "Reichart"
             VALUE "FileDescription", "Artistic Style plugin for Notepad++"
-            VALUE "FileVersion", "1.0.0"
+            VALUE "FileVersion", "1.1.0"
             VALUE "InternalName", "NppAStyle"
             VALUE "LegalCopyright", "Copyright (C) YWX, portions (C) 2026 Andreas 'Jimi' Reichart"
             VALUE "OriginalFilename", "NppAStyle.dll"
             VALUE "ProductName", "NppAStyle"
-            VALUE "ProductVersion", "1.0.0"
+            VALUE "ProductVersion", "1.1.0"
         END
     END
     BLOCK "VarFileInfo"

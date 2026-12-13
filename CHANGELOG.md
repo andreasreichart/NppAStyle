@@ -5,10 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and this
 project adheres to semantic versioning.
 
 Upstream project: https://github.com/ywx/NppAStyle (dormant since Dec 2023).
-Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
-*Unreleased* is contributed by this fork.
+Entries from 0.2.0 to 0.2.9 are the upstream history; entries from **1.0.0**
+on are contributed by this fork.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-13 (fork release)
 
 ### Added
 - **Format Selection** menu command: formats only the
@@ -58,6 +58,9 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
   Notepad++ handles that accelerator before any plugin can.
 
 ### Changed
+- Menu order: the *Undo Last Formatting* command sits directly below the
+  two editor commands (*Format Code*, *Format Selection*) - above the
+  separator that precedes the dialog/documentation entries.
 - Options dialog: switching the *Language* combo also refreshes the
   live preview (previously it kept showing the previous language).
 - `README.md` restructured for its role as the GitHub front page - short
