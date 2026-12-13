@@ -96,6 +96,13 @@ on are contributed by this fork.
   width was only applied consistently for the tab mode).
 
 ### Fixed
+- CI release pipeline: the *Check DLL bitness* step was itself buggy and
+  failed the tag release - it seeked past the PE `Machine` field (reading
+  the time stamp instead of the machine type) and the helper function
+  polluted its own return value with log output. Replaced by the shared
+  composite action `.github/actions/pe-bitness`, now run **twice**: in the
+  build job on the freshly staged DLL (before upload) and in the release
+  job on the downloaded artifact; parse failures hex-dump the file head.
 - *Format Code* (Alt+Z) no longer destroys the caret position, the
   selection, or the undo granularity: the whole-document replace is now
   one `SCI_BEGINUNDOACTION`/`SCI_ENDUNDOACTION` group (a single Ctrl+Z

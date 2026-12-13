@@ -1,0 +1,47 @@
+# Verifies a DLL's PE machine type: IMAGE_FILE_MACHINE_AMD64 (0x8664) for
+# x64, IMAGE_FILE_MACHINE_I386 (0x014C) for Win32. Both release zips carry
+# their DLL under the same name (NppAStyle.dll - the plugin name comes from
+# the exported getName()), so the file name can never tell the bitness
+# apart; only the PE header can. Used by the build job (fresh build output,
+# before upload) and by the release job (downloaded artifact) so neither a
+# wrong-platform build nor a corrupt artifact download can slip through.
+# On any parse problem the file head is hex-dumped for diagnostics.
+name: PE bitness check
+description: Fail if a DLL's PE machine type does not match the expected architecture
+inputs:
+  dll:
+    description: Path to the DLL to check
+    required: true
+  arch:
+    description: Expected architecture (x64 or Win32)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check PE machine type
+      shell: pwsh
+      run: |
+        function Get-PeMachine([string]$path) {
+          $bytes = [IO.File]::ReadAllBytes($path)
+          Write-Host "file $path : $($bytes.Length) bytes"
+          if ($bytes.Length -lt 0x40 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+            Write-Host "head: $([BitConverter]::ToString($bytes[0..63]))"
+            throw "$path is not a PE file"
+          }
+          $off = [BitConverter]::ToUInt32($bytes, 0x3C)   # e_lfanew
+          if ($bytes.Length -lt $off + 6 -or $bytes[$off] -ne 0x50 -or $bytes[$off+1] -ne 0x45 -or $bytes[$off+2] -ne 0x00 -or $bytes[$off+3] -ne 0x00) {
+            Write-Host ('e_lfanew: 0x{0:X} (file size 0x{1:X})' -f $off, $bytes.Length)
+            Write-Host "head: $([BitConverter]::ToString($bytes[0..63]))"
+            throw "$path has no PE signature at e_lfanew"
+          }
+          # Machine = first WORD of IMAGE_FILE_HEADER, directly after the
+          # 4-byte "PE\0\0" signature (offset e_lfanew + 4)
+          return [BitConverter]::ToUInt16($bytes, $off + 4)
+        }
+        # IMAGE_FILE_MACHINE_I386 = 0x014C, IMAGE_FILE_MACHINE_AMD64 = 0x8664
+        $machine = Get-PeMachine '${{ inputs.dll }}'
+        $want = if ('${{ inputs.arch }}' -eq 'x64') { 0x8664 } else { 0x014C }
+        Write-Host ('machine {0} build : 0x{1:X4} (want 0x{2:X4})' -f '${{ inputs.arch }}', $machine, $want)
+        if ($machine -ne $want) {
+          throw ('{0} is not a {1} build (machine 0x{2:X4})' -f '${{ inputs.dll }}', '${{ inputs.arch }}', $machine)
+        }

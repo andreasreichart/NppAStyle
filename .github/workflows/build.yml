@@ -65,6 +65,18 @@ jobs:
           fi
           ls -l out
 
+      # Deployment convention: exactly one DLL per zip, named NppAStyle.dll,
+      # because it is dropped into <Notepad++>\plugins\NppAStyle\. Verify the
+      # bitness of the freshly built DLL right here, before it is uploaded
+      # (the release job repeats the check on the *downloaded* artifact, so
+      # neither a wrong-platform build nor a corrupt artifact download can
+      # slip through unnoticed).
+      - name: Check DLL bitness
+        uses: ./.github/actions/pe-bitness
+        with:
+          dll: out/NppAStyle.dll
+          arch: ${{ matrix.platform }}
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v5
         with:
@@ -123,30 +135,22 @@ jobs:
 
       # Both zips carry a DLL named NppAStyle.dll (the plugin name comes from
       # the exported getName(), the file name is free), so the file name can
-      # not tell the two bitnesses apart - verify the PE machine type instead
-      # and fail the release if a staged DLL does not match its zip.
-      - name: Check DLL bitness
-        shell: pwsh
-        run: |
-          function Get-PeMachine([string]$path) {
-            $fs = [IO.File]::OpenRead($path)
-            try {
-              $br = New-Object IO.BinaryReader($fs)
-              if ($br.ReadUInt16() -ne 0x5A4D) { throw "$path is not a PE file" }
-              $fs.Seek(0x3C, 'Begin') | Out-Null
-              $pe = $br.ReadUInt32()
-              if ($pe -ne 0x00004550) { throw "$path has no PE signature" }
-              $fs.Seek(4, 'Current') | Out-Null   # skip the IMAGE_FILE_HEADER base
-              return $br.ReadUInt16()
-            } finally { $fs.Dispose() }
-          }
-          # IMAGE_FILE_MACHINE_I386 = 0x014C, IMAGE_FILE_MACHINE_AMD64 = 0x8664
-          $x64 = Get-PeMachine 'staged-x64/NppAStyle.dll'
-          $win32 = Get-PeMachine 'staged-win32/NppAStyle.dll'
-          "machine  x64 build   : 0x{0:X4}" -f $x64
-          "machine  Win32 build : 0x{0:X4}" -f $win32
-          if ($x64 -ne 0x8664)  { throw 'staged-x64/NppAStyle.dll is not an x64 (AMD64) build' }
-          if ($win32 -ne 0x014C) { throw 'staged-win32/NppAStyle.dll is not a Win32 (i386) build' }
+      # not tell the two bitnesses apart - verify the PE machine type and
+      # fail the release if a staged DLL does not match its zip. The check
+      # ran again here (on the *downloaded* artifact) because a truncated or
+      # corrupt download must not go unnoticed; the action hex-dumps the
+      # file head on any parse problem.
+      - name: Check x64 DLL bitness
+        uses: ./.github/actions/pe-bitness
+        with:
+          dll: staged-x64/NppAStyle.dll
+          arch: x64
+
+      - name: Check Win32 DLL bitness
+        uses: ./.github/actions/pe-bitness
+        with:
+          dll: staged-win32/NppAStyle.dll
+          arch: Win32
 
       # Deployment convention: exactly one DLL per zip, named NppAStyle.dll,
       # because it is dropped into <Notepad++>\plugins\NppAStyle\. The PDB
