@@ -86,9 +86,9 @@ TCHAR *initNppAStyleConfigFilePath( bool isInit )
 
 // Initialize your plugin data here
 // It will be called while plugin loading
-void pluginInit( HANDLE hModule )
+void pluginInit( HANDLE hMod )
 {
-	::hModule = ( HINSTANCE )hModule;
+	::hModule = ( HINSTANCE )hMod;
 }
 
 
@@ -104,6 +104,7 @@ void pluginCleanUp()
 
 void formatCode();
 void formatSelection();
+void undoLastFormatting();
 void openOptionDlg();
 void openAboutDlg();
 void openReadMeDlg();
@@ -141,8 +142,9 @@ void commandMenuInit()
 	// MF_SEPARATOR menu line (see PluginsManager::addInMenuFromPMIndex);
 	// the name "---" is just the conventional, self-documenting label.
 	setCommand( 3, TEXT( "---" ), NULL, NULL, false );
-	setCommand( 4, TEXT( "ReadMe ..." ), openReadMeDlg, NULL, false );
-	setCommand( 5, TEXT( "About ..." ), openAboutDlg, NULL, false );
+	setCommand( 4, TEXT( "Undo Last Formatting" ), undoLastFormatting, NULL, false );
+	setCommand( 5, TEXT( "ReadMe ..." ), openReadMeDlg, NULL, false );
+	setCommand( 6, TEXT( "About ..." ), openAboutDlg, NULL, false );
 
 	aboutDlg.init( ( HINSTANCE )hModule, nppData );
 	readmeDlg.init( ( HINSTANCE )hModule, nppData );
@@ -404,21 +406,23 @@ void AStyleCode( const char *textBuffer, const NppAStyleOption &m_astyleOption, 
 
 	if( m_astyleOption.isSameAsNppCurView )
 	{
-		bool isUseSpace = false;
-		int iTabSize = 4;
-		HWND curScintilla = getNppCurrentScintilla();
+		// N++ tab model -> AStyle indentation mode (issue #7):
+		// "Insert tabs"   -> indent=tab     (tabs for indentation,
+		//                                    spaces for alignment)
+		// "Insert spaces" -> indent=spaces
+		// SCI_GETINDENT (Scintilla's "use tabs to indent" flag) is not set
+		// by the Notepad++ tab settings dialog and would contradict the
+		// visible "Insert tabs/spaces" radio, so it is deliberately not
+		// consulted here; the tab width always comes from SCI_GETTABWIDTH.
+		const HWND curScintilla = getNppCurrentScintilla();
 
-		isUseSpace = 0 == ::SendMessage( curScintilla, SCI_GETUSETABS, 0, 0 );
-		iTabSize = ( int )::SendMessage( curScintilla, SCI_GETTABWIDTH, 0, 0 );
+		const bool isUseTabs = 0 != ::SendMessage( curScintilla, SCI_GETUSETABS, 0, 0 );
+		const int iTabSize = ( int )::SendMessage( curScintilla, SCI_GETTABWIDTH, 0, 0 );
 
-		if( isUseSpace == false )
-		{
+		if( isUseTabs )
 			formatter.setTabIndentation( iTabSize, false );
-		}
 		else
-		{
 			formatter.setSpaceIndentation( iTabSize );
-		}
 	}
 
 	std::stringstream in( textBuffer );
@@ -514,6 +518,63 @@ static const NppAStyleOption *preflightFormatting( int &languageMode )
 
 
 /**
+ * @brief Undoes the most recent undoable action with caret-staying behavior.
+ *
+ * Scintilla's own undo moves the caret to the change and selects the
+ * restored range (and can coalesce several user actions into one step).
+ * A NppAStyle formatting run is always a single undo action, so this
+ * command: remembers caret and selection, performs the undo, and puts
+ * the caret back at the position it was on when the command was invoked
+ * (old text shown selected only when the caret sat inside the restored
+ * range). This keeps the N++ Edit => Undo behavior untouched.
+ */
+void undoLastFormatting()
+{
+	HWND curScintilla = getNppCurrentScintilla();
+
+	const bool canUndo = 0 != ::SendMessage( curScintilla, SCI_CANUNDO, 0, 0 );
+	if( ! canUndo )
+	{
+		::MessageBox( nppData._nppHandle, TEXT( "There is nothing to undo in the current document." ), TEXT( "NppAStyle Message" ), MB_ICONINFORMATION | MB_OK );
+		return;
+	}
+
+	const sptr_t oldStart = ::SendMessage( curScintilla, SCI_GETSELECTIONSTART, 0, 0 );
+	const sptr_t oldEnd = ::SendMessage( curScintilla, SCI_GETSELECTIONEND, 0, 0 );
+	const sptr_t oldCaret = ::SendMessage( curScintilla, SCI_GETCURRENTPOS, 0, 0 );
+
+	::SendMessage( curScintilla, SCI_UNDO, 0, 0 );
+
+	// the restored (old) range after the undo - Scintilla selects it
+	const sptr_t changeStart = ::SendMessage( curScintilla, SCI_GETSELECTIONSTART, 0, 0 );
+	const sptr_t changeEnd = ::SendMessage( curScintilla, SCI_GETSELECTIONEND, 0, 0 );
+
+	const sptr_t docLength = ::SendMessage( curScintilla, SCI_GETLENGTH, 0, 0 );
+	const auto clamp = [docLength]( sptr_t p ) -> sptr_t
+	{
+		if( p < 0 )
+			return 0;
+		return p > docLength ? docLength : p;
+	};
+
+	if( oldCaret >= changeStart && oldCaret <= changeEnd )
+	{
+		// the caret sat inside the (now restored) old text: show the
+		// restored range as a selection instead of an invisible caret
+		::SendMessage( curScintilla, SCI_SETSEL, ( WPARAM ) changeStart, ( WPARAM ) changeEnd );
+	}
+	else
+	{
+		const sptr_t newStart = clamp( oldStart );
+		sptr_t newEnd = clamp( oldEnd );
+		if( newEnd < newStart )
+			newEnd = newStart;
+		::SendMessage( curScintilla, SCI_SETSEL, ( WPARAM ) newStart, ( WPARAM ) newEnd );
+	}
+	::SendMessage( curScintilla, SCI_SCROLLCARET, 0, 0 );
+}
+
+/**
  * @brief Formats the whole document of the active Scintilla view.
  *
  * Replaces the document in one undo action and restores caret and
@@ -581,25 +642,6 @@ void formatCode()
 
 	::free( textBuffer );
 }
-
-
-//----------------------------------------------//
-//-- STEP 5. FORMAT SELECTION SUPPORT         --//
-//----------------------------------------------//
-
-// Artistic Style cannot format part of a file: ASFormatter always formats a
-// complete source unit and derives the indentation from the surrounding
-// context (the vendored 3.6.29 exposes no begin/end "formatting off" region
-// markers, see astyle.h). Format Selection is therefore an approximation:
-// the selected lines are wrapped in synthetic scope blocks that reproduce
-// the brace depth in front of the selection, formatted, and unwrapped again.
-// The depth is only counted lexically, so unusual code before the selection
-// (#if/#endif blocks whose braces do not pair up, boundaries splitting a
-// comment/string/statement, unbalanced braces) can shift the result by one
-// indent level - never corrupt it, and one Undo restores it. AStyle's
-// checksum guard below catches fragments it cannot parse at all. This is
-// documented for users in readme.txt, section "Limitations of Format
-// Selection" - keep both in sync when changing the algorithm.
 
 /**
  * @brief Counts the curly-brace nesting level at the end of @p text.
@@ -739,6 +781,24 @@ static void formatReplaceSelectionCallback( const char * /*in*/, const char *out
 	::SendMessage( hwin, SCI_INSERTTEXT, ( WPARAM )replaceCtx.anchor, ( LPARAM )spliceText.c_str() );
 	replaceCtx.isApplied = true;
 }
+
+//----------------------------------------------//
+//-- FORMAT SELECTION SUPPORT                 --//
+//----------------------------------------------//
+
+// Artistic Style cannot format part of a file: ASFormatter always formats a
+// complete source unit and derives the indentation from the surrounding
+// context (the vendored 3.6.29 exposes no begin/end "formatting off" region
+// markers, see astyle.h). Format Selection is therefore an approximation:
+// the selected lines are wrapped in synthetic scope blocks that reproduce
+// the brace depth in front of the selection, formatted, and unwrapped again.
+// The depth is only counted lexically, so unusual code before the selection
+// (#if/#endif blocks whose braces do not pair up, boundaries splitting a
+// comment/string/statement, unbalanced braces) can shift the result by one
+// indent level - never corrupt it, and one Undo restores it. AStyle's
+// checksum guard below catches fragments it cannot parse at all. This is
+// documented for users in readme.txt, section "Limitations of Format
+// Selection" - keep both in sync when changing the algorithm.
 
 /**
  * @brief Formats only the lines touched by the current selection.

@@ -49,7 +49,19 @@ How to Use NppAStyle
 1, Copy NppAStyle.dll to <Notepad++ installation directory>\plugins
    Reboot Notepad++, NppAStyle menu will appear in Plugins menu.
 2, Or Use Notepad++ Menu Command : Settings => Import => Import plugin(s)...
-3, Run Menu Command : NppAStyle => Options ... , Before First Run Menu Command : NppAStyle => Format Code
+3, Run Menu Command : NppAStyle => Options ... to configure your formatting
+   options. NppAStyle keeps six independent option sets - one for each
+   supported language (C, C++, Java, C#, Objective-C, JavaScript). Pick a
+   language in the Language combo at the top of the dialog, choose at
+   least a Brace Style, press Save, and repeat this for every language
+   you use. A language that was never configured has no Brace Style:
+   Format Code and Format Selection then show "No Brace Style is
+   selected for this language" and leave the document untouched - the
+   plugin deliberately does not guess a style for you.
+4, Format the open document with Menu Command : NppAStyle => Format Code
+   (keyboard shortcut Alt+Z). The option set matching the document's
+   language is selected automatically; documents in unsupported languages
+   are rejected with a message.
    (Use NppAStyle => Format Selection to format only the selected lines;
     read "Limitations of Format Selection" below before relying on it.)
 
@@ -64,10 +76,18 @@ Plugin Features
 - Format the complete File
   That's pure AStyle: the whole document is handed to the formatter, which
   sees the complete file and all its context. This is the supported,
-  well-tested mode.
+  well-tested mode. Formatting is a single undo step and keeps your caret
+  position and selection.
 - Format selected text
   See "Limitations of Format Selection" below - AStyle was never designed to
   format only part of a file.
+- Undo Last Formatting
+  The regular Notepad++ Undo works fine after formatting, but it jumps the
+  caret back into the change and selects the restored text. This menu
+  command undoes the most recent action (a formatting run is always exactly
+  one undo step) and leaves your caret where it currently is, so you can
+  browse back and forth without losing your place. If the caret was inside
+  the restored text, the restored region is shown as a selection.
 
 Limitations of Format Selection
 ===============================

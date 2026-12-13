@@ -599,6 +599,12 @@ void NppAStyleOptionDlg::restoreOptionSetBackup()
 
 void NppAStyleOptionDlg::doDialog()
 {
+	// Re-read the INI at open time: options edited externally
+	// (or by a second Notepad++ instance) show up when the dialog opens
+	// instead of the stale copy loaded at startup. The Format Code command
+	// keeps using the previously loaded set until *Save* writes through.
+	astyleOptionSet->loadConfigInfo();
+
 	// remember the state of all six languages so Cancel can discard the
 	// edits made while the dialog is open (the dialog is created once and
 	// reused, so WM_INITDIALOG is not a reliable place for this)

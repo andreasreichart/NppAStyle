@@ -43,12 +43,14 @@ extern const wchar_t* NPP_PLUGIN_NAME;
 //-- STEP 2. DEFINE YOUR PLUGIN COMMAND NUMBER --//
 //-----------------------------------------------//
 // Here define the number of your plugin commands
-const int nbFunc = 6;
+// (Format Code, Format Selection, Options ..., separator,
+//  Undo Last Formatting, ReadMe ..., About ...)
+const int nbFunc = 7;
 
 
 // Initialization of your plugin data
 // It will be called while plugin loading
-void pluginInit( HANDLE hModule );
+void pluginInit( HANDLE hMod );
 
 // Cleaning of your plugin
 // It will be called while plugin unloading
@@ -65,7 +67,9 @@ bool setCommand( size_t index, const wchar_t *cmdName, PFUNCPLUGINCMD pFunc, Sho
 
 // define pointers to callback proc formatter code
 // ctx carries callback-specific data (NULL when not needed), e.g. the
-// document range a formatted fragment has to be spliced back into
+// document range a formatted fragment has to be spliced back into;
+// 'in' is the exact text handed to AStyleCode() (usually the document
+// text, or the wrapped fragment for Format Selection)
 typedef void ( * fpRunProc )( const char *in, const char *out, HWND hwin, void *ctx );
 
 struct NppAStyleOption;

@@ -41,10 +41,29 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
 - User-facing limitation notes for Format Selection in `readme.txt`
   (section "Limitations of Format Selection", which is also the in-app
   *ReadMe ...* text) and in the *About ...* text `NppAStyle/about.txt`.
+- Usage documentation: `readme.txt` ("How to Use NppAStyle"), `README.md`
+  and the *About ...* text now explain that every language has its own
+  option set and needs a Brace Style from the Options dialog before it
+  can be formatted - an unconfigured language shows the "No Brace Style
+  is selected" hint instead of the plugin guessing a style.
+- `tests/algorithm/test_format_position_map.py`: executable model
+  specification for the caret/selection rank mapping of *Format Code*
+  (hand-computed cases plus a fuzz over whitespace-only rewrites; exit
+  code 0 = all pass). Developer-only - not compiled, not shipped.
+- **Undo Last Formatting** menu command: undoes the most recent action
+  (a formatting run is always exactly one undo step) and leaves the caret
+  where it was instead of jumping into the change the way Notepad++'s own
+  Undo does. If the caret sat inside the restored text, the restored
+  region is shown as a selection. Ctrl+Z deliberately stays untouched -
+  Notepad++ handles that accelerator before any plugin can.
 
 ### Changed
 - Options dialog: switching the *Language* combo also refreshes the
   live preview (previously it kept showing the previous language).
+- `README.md` restructured for its role as the GitHub front page - short
+  teaser, license/fork provenance first, then manual installation and
+  operation - and its prose packed by about a quarter without losing the
+  limitation notes that are kept in sync with `readme.txt`.
 - Options dialog **Import**/**Export** now cover all six language sections
   instead of only the currently selected one; import resets to the
   defaults first, so the selected file fully defines the configuration,
@@ -63,6 +82,15 @@ Entries from 0.2.0 to 0.2.9 are the upstream history; everything under
   `CHANGELOG.md` (the latter is the GPL v3 modification notice and belongs
   in a release).
 - Doxygen style documentation for new and heavy-touched code.
+- Options dialog: the INI file is re-read when *Options ...* opens, so
+  configuration edited externally (or saved by a second Notepad++ instance)
+  appears in the dialog instead of the stale startup copy; *Cancel* still
+  reverts to that re-read state and never writes to the INI.
+- *Use Same Settings As Current Notepad++ View*: the option now maps the
+  Notepad++ "Insert tabs"/"Insert spaces" setting correctly to AStyle
+  `indent=tab` (tabs for indentation, spaces for alignment) respectively
+  `indent=spaces`, and the tab width is read for both modes (previously the
+  width was only applied consistently for the tab mode).
 
 ### Fixed
 - *Format Code* (Alt+Z) no longer destroys the caret position, the

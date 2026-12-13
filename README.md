@@ -1,87 +1,66 @@
 # NppAStyle
 
-Artistic Style plugin for [Notepad++](https://notepad-plus-plus.org/) - formats
-**C, C++, C++/CLI, Objective-C, C#, Java and JavaScript** source code with the
-[Artistic Style](http://astyle.sourceforge.net/) (AStyle 3.6.29) engine.
+Source-code formatting inside [Notepad++](https://notepad-plus-plus.org/):
+**C, C++, C++/CLI, Objective-C, C#, Java and JavaScript**, formatted by the
+[Artistic Style](http://astyle.sourceforge.net/) (AStyle 3.6.29) engine -
+whole files or selected lines, one undo step per run, your caret preserved.
 
-It loads as a native DLL into Notepad++ and adds an **NppAStyle** submenu:
+## License and Provenance
 
-| Command | Description |
-| --- | --- |
-| **Format Code** (`Alt+Z`) | Formats the whole document. Pure AStyle - the supported, well-tested mode. |
-| **Format Selection** | Formats only the lines touched by the selection. See [Limitations](#limitations-of-format-selection). |
-| **Options ...** | Full AStyle option set per language, with a live preview. |
-| **ReadMe ...** / **About ...** | Documentation and provenance inside the editor. |
+Maintained **fork** (since December 2026) of the dormant
+[ywx/NppAStyle](https://github.com/ywx/NppAStyle): release **1.0.0** is based on
+upstream 0.2.9, every change is tracked in [`CHANGELOG.md`](CHANGELOG.md), and
+it ships vendored AStyle 3.6.29 adapted to Notepad++ 8.x.
+Bugs: <https://github.com/andreasreichart/NppAStyle/issues>
 
-Each of the six languages has its own independent option set, stored in its own
-section of `%APPDATA%\Notepad++\plugins\config\NppAStyle.ini`. In the Options
-dialog, *Save* stores all six languages; *Cancel* discards every change.
+The plugin is **GNU GPL v3** ([`LICENSE`](LICENSE)); the bundled Artistic Style
+library is MIT; vendored Notepad++/Scintilla headers carry their own licenses -
+see [`NOTICE`](NOTICE), [`AUTHORS`](AUTHORS), [`licenses/`](licenses/).
 
 ## Installation
 
-1. Download `NppAStyle.zip` from the [releases](https://github.com/andreasreichart/NppAStyle/releases).
-2. Copy `NppAStyle.dll` into `<Notepad++ install>\plugins\NppAStyle\`, or use
-   Notepad++ **Settings => Import => Import plugin(s)...** and restart Notepad++.
+1. Download `NppAStyle-<version>-x64.zip` (32-bit Notepad++: `-Win32.zip`)
+   from the [releases](https://github.com/andreasreichart/NppAStyle/releases).
+2. Unzip, then copy `NppAStyle.dll` into `<Notepad++ install>\plugins\NppAStyle\`
+   - or use **Settings => Import => Import plugin(s)...**
+3. Restart Notepad++; the **NppAStyle** submenu appears under *Plugins*.
 
-**The bitness must match:** 64-bit Notepad++ silently ignores 32-bit plugin
-DLLs. Modern Notepad++ installs are x64, so use the x64 build.
+Bitness must match: 64-bit Notepad++ silently ignores 32-bit plugin DLLs.
+Build it yourself instead? `msbuild NppAStyle.sln /p:Configuration=UnicodeRelease
+/p:Platform=x64` (VS 2026, toolset `v145`) - output `build\x64\NppAStyle.dll`.
 
-## Building
+## Using NppAStyle
 
-```
-msbuild NppAStyle.sln /p:Configuration=UnicodeRelease /p:Platform=x64
-```
+| Command | Description |
+| --- | --- |
+| **Format Code** (`Alt+Z`) | Formats the whole document - pure AStyle, the supported mode; caret and selection preserved. |
+| **Format Selection** | Formats only the lines touched by the selection - see [Limitations](#limitations-of-format-selection). |
+| **Options ...** | Full AStyle option set per language, with live preview. |
+| **Undo Last Formatting** | Undoes the last action without moving your caret (Notepad++'s own Undo jumps into the change). |
+| **ReadMe ...** / **About ...** | End-user documentation inside the editor. |
 
-Requires Visual Studio 2026 (MSVC toolset `v145`, set in both project files).
-Output: `build\x64\NppAStyle.dll`. Only the DLL
-needs to be deployed.
+**Configure each language first.** The six languages each have an independent
+option set (one section of
+`%APPDATA%\Notepad++\plugins\config\NppAStyle.ini`): in the Options dialog pick
+the *Language*, choose at least a **Brace Style**, *Save* (stores all six;
+*Cancel* discards). An unconfigured language has no brace style - Format Code
+then shows a hint pointing at the Options dialog instead of guessing one. The
+set for the document's language is selected automatically.
 
-## Limitations of Format Selection
+### Limitations of Format Selection
 
-Artistic Style has **no way to format a region of a file**: it always formats a
-complete source unit, and it needs the surrounding context (which class,
-namespace or function you are inside) to get the indentation right.
-*Format Selection* therefore works by approximation, not by AStyle support:
+Artistic Style **cannot format file regions** - it needs the surrounding
+context for indentation - so this command works by approximation:
 
-- The selection is always extended to **whole lines**; a partially selected
-  line is formatted completely.
-- The formatter is fed artificial wrapper blocks that reproduce how deeply
-  nested the selected lines are, and those wrappers are stripped from the
-  result again. The nesting level is counted by a simple brace scan, so
-  unusual code **before** the selection can shift the base indentation:
-  - preprocessor conditionals (`#if` / `#ifdef` / `#endif`) whose braces do not
-    pair up inside the selection,
-  - selection boundaries that split a comment, a string literal or a statement,
-  - unbalanced braces earlier in the file.
+- Selections are extended to **whole lines**.
+- The nesting level before the selection is recovered by a simple brace scan;
+  `#if`/`#endif` blocks with unpaired braces, boundaries splitting a comment,
+  string or statement, or unbalanced braces earlier in the file can leave the
+  result **one indent level off**. Code is never damaged - one **Undo** restores
+  it; an unparseable fragment is refused with a warning.
+- File-global options (e.g. *Newline at end of file*) do not apply to fragments.
 
-  In those cases the result can come out **one indent level off**. Your code is
-  never damaged, and a single **Undo** restores it.
-- Options that affect the file as a whole have no effect on a fragment, notably
-  *Newline at end of file*.
-- If the formatter cannot make sense of the selected fragment, the selection is
-  left unchanged on purpose and a warning is shown.
+Use it for small, self-contained regions; when in doubt, format the whole file.
 
-**Recommendation:** use Format Selection for small, self-contained regions - the
-body of a function, a single class, one statement block. When in doubt, format
-the whole file with *Format Code*.
-
-## Project provenance
-
-This is a maintained **fork** (since December 2026) of the original, dormant
-[NppAStyle](https://github.com/ywx/NppAStyle) plugin by YWX. Fork release
-**1.0.0** is based on upstream 0.2.9 and tracks all changes in
-[`CHANGELOG.md`](CHANGELOG.md). The vendored AStyle library was updated to
-3.6.29 and the plugin was adapted to Notepad++ 8.x.
-
-Bug reports: <https://github.com/andreasreichart/NppAStyle/issues>
-
-## License
-
-The plugin is licensed under the **GNU General Public License v3**
-([`LICENSE`](LICENSE)). The bundled Artistic Style library is MIT; the vendored
-Notepad++ and Scintilla headers carry their own licenses - see
-[`NOTICE`](NOTICE), [`AUTHORS`](AUTHORS) and [`licenses/`](licenses/).
-
-End-user documentation also ships as plain text in [`readme.txt`](readme.txt),
-which is the text shown by **NppAStyle => ReadMe ...**; the limitation notes are
-kept in sync between that file and this README.
+The same limitation notes ship as plain text in [`readme.txt`](readme.txt)
+(the in-app **NppAStyle => ReadMe ...** text); both files are kept in sync.

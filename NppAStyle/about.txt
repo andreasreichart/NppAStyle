@@ -14,6 +14,16 @@ Thanks to the developers of Artistic Style (Tal Davidson, Andre Simon,
 Jim Pattee), Scintilla (Neil Hodgson) and Notepad++ (Don HO), and to YWX
 for the original NppAStyle plugin.
 
+Options Per Language
+--------------------
+NppAStyle keeps six independent option sets - one for each supported
+language (C, C++, Java, C#, Objective-C, JavaScript). Open
+"NppAStyle => Options ...", pick a language in the combo at the top, and
+choose at least a Brace Style: a language that was never configured has
+no brace style, and formatting then shows a hint pointing here instead
+of guessing a style for you. When formatting, the set for the
+document's language is used automatically.
+
 Format Selection
 ----------------
 "NppAStyle => Format Selection" formats only the selected lines. Artistic
@@ -25,6 +35,14 @@ can leave the result one indent level off. The code is never damaged and a
 single Undo restores it; a fragment the formatter cannot parse is left
 unchanged. See "NppAStyle => ReadMe ..." (Limitations of Format Selection).
 When in doubt, format the whole document with "NppAStyle => Format Code".
+
+Undo After Formatting
+---------------------
+Formatting is one undo step and keeps your caret position and selection.
+The regular Notepad++ Undo also works, but it jumps into the change and
+selects the restored text; "NppAStyle => Undo Last Formatting" undoes the
+most recent action without moving your caret, so you can compare back and
+forth without losing your place.
 
 Warranty
 --------
