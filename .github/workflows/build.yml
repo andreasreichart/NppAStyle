@@ -187,6 +187,12 @@ jobs:
       # Release notes: the CHANGELOG section of this tag, plus the install hint
       # that the bitness must match. generate_release_notes stays on as well,
       # GitHub appends the commit list.
+      # Pitfall (observed in CI): an array used as an element of an @() literal
+      # stays a nested element, and -join then writes its ToString() -
+      # "System.Object[]" - instead of the lines. The '+' operator flattens,
+      # so the header lines are concatenated with the section that way.
+      # A missing or empty "## [x.y.z]" section fails the release instead of
+      # quietly publishing notes without content.
       - name: Build release notes
         shell: pwsh
         run: |
@@ -195,20 +201,19 @@ jobs:
           # section of this tag: everything between its "## [x.y.z]" heading
           # and the next "## [" heading (the heading line itself is excluded)
           $start = ($lines | Select-String -SimpleMatch "## [$tag]" | Select-Object -First 1).LineNumber
-          if (-not $start) { $start = 0; $section = @() } else {
-            $rest = $lines[$start..($lines.Count - 1)]
-            $end = ($rest | Select-String -Pattern '^## \[' | Select-Object -First 1).LineNumber
-            if ($end) { $section = $rest[0..($end - 2)] } else { $section = $rest }
-          }
-          $body = @(
+          if (-not $start) { throw "CHANGELOG.md has no '## [$tag]' section - cannot generate release notes for this tag" }
+          $rest = $lines[$start..($lines.Count - 1)]
+          $end = ($rest | Select-String -Pattern '^## \[' | Select-Object -First 1).LineNumber
+          if ($end) { $section = $rest[0..($end - 2)] } else { $section = $rest }
+          if (-not ($section | Where-Object { $_ -match '\S' })) { throw "'## [$tag]' section in CHANGELOG.md is empty" }
+          $body = ( @(
             "Install: unpack into <Notepad++ installation>\plugins\NppAStyle\ and restart Notepad++.",
             'The **x64** build is for current 64-bit Notepad++ installs; the **Win32** zip only works with a 32-bit Notepad++ (a mismatched plugin DLL is ignored silently).',
             'The **ARM64** build is for current ARM 64-bit Notepad++ installs;',
-            '',
-            $section
-          ) -join "`n"
+            ''
+          ) + $section ) -join "`n"
           Set-Content -Path release-notes.md -Value $body -Encoding utf8
-          Get-Content release-notes.md
+          Get-Content release-notes.md | Select-Object -First 15
 
       - name: Draft GitHub Release
         uses: softprops/action-gh-release@v3
