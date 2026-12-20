@@ -133,13 +133,25 @@ jobs:
           $fileVersion = [regex]::Match($rc, '"FileVersion",\s*"([^"]+)"').Groups[1].Value
           $productVersion = [regex]::Match($rc, '"ProductVersion",\s*"([^"]+)"').Groups[1].Value
 
+          # Binary VERSIONINFO directives - the Notepad++ plugin list
+          # validator reads these (VS_FIXEDFILEINFO), not the strings above.
+          $binFileMatch = [regex]::Match($rc, 'FILEVERSION\s+(\d+),(\d+),(\d+),(\d+)')
+          if (-not $binFileMatch.Success) { throw 'FILEVERSION directive not found in NppAStyle.rc' }
+          $binFile = "$($binFileMatch.Groups[1].Value).$($binFileMatch.Groups[2].Value).$($binFileMatch.Groups[3].Value).$($binFileMatch.Groups[4].Value)"
+
+          $binProductMatch = [regex]::Match($rc, 'PRODUCTVERSION\s+(\d+),(\d+),(\d+),(\d+)')
+          if (-not $binProductMatch.Success) { throw 'PRODUCTVERSION directive not found in NppAStyle.rc' }
+          $binProduct = "$($binProductMatch.Groups[1].Value).$($binProductMatch.Groups[2].Value).$($binProductMatch.Groups[3].Value).$($binProductMatch.Groups[4].Value)"
+
           "tag            : $tag"
           "NppAStyleVersion.h : $headerVersion"
           "rc FileVersion     : $fileVersion"
           "rc ProductVersion  : $productVersion"
+          "rc FILEVERSION     : $binFile"
+          "rc PRODUCTVERSION  : $binProduct"
 
-          if ($headerVersion -ne $tag -or $fileVersion -ne $tag -or $productVersion -ne $tag) {
-            throw "Version mismatch: tag v$tag is not in sync with NppAStyleVersion.h and NppAStyle.rc"
+          if ($headerVersion -ne $tag -or $fileVersion -ne $tag -or $productVersion -ne $tag -or $binFile -ne "$tag.0" -or $binProduct -ne "$tag.0") {
+            throw "Version mismatch: tag v$tag is not in sync with NppAStyleVersion.h and NppAStyle.rc (string or binary version)"
           }
 
       # Both zips carry a DLL named NppAStyle.dll (the plugin name comes from

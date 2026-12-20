@@ -8,6 +8,21 @@ Upstream project: https://github.com/ywx/NppAStyle (dormant since Dec 2023).
 Entries from 0.2.0 to 0.2.9 are the upstream history; entries from **1.0.0**
 on are contributed by this fork.
 
+## [1.1.2] - 2026-12-21 (fork release)
+
+### Fixed
+- `NppAStyle.rc`: the binary `FILEVERSION`/`PRODUCTVERSION` directives
+  still read `1,1,0,0` in the v1.1.1 release - only the `FileVersion`/
+  `ProductVersion` string values had been bumped. All three release DLLs
+  therefore reported binary file version 1.1.0.0, which the Notepad++
+  plugin list validator (it reads the binary version resource, not the
+  strings) rejected. Both directives now read `1,1,2,0` and match the
+  string values.
+- CI: the tag-time *Check version consistency* step now also verifies
+  the binary `FILEVERSION`/`PRODUCTVERSION` directives in `NppAStyle.rc`
+  against the tag, not just the string values - a release can no longer
+  ship a DLL whose binary version disagrees with its tag.
+
 ## [1.1.1] - 2026-12-20 (fork release)
 
 ### Added

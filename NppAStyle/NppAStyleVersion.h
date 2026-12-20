@@ -24,7 +24,7 @@ constexpr const char* ASTYLE_VERSION_HASH				= "5543ebd589fdaade";
 constexpr const char* ASTYLE_VERSION_CODE				= "3.6.29";
 constexpr const char* NPPASTYLE_YWX_FORK_HASH			= "93c86794e14528d6";
 constexpr const char* NPPASTYLE_CONTRIBUTOR				= "Andreas 'Jimi' Reichart";
-constexpr const char* NPPASTYLE_CONTR_RELEASEDATE		= "2026 December 20";
-constexpr const char* NPPASTYLE_CONTR_RELEASE_STRING	= "1.1.1";
+constexpr const char* NPPASTYLE_CONTR_RELEASEDATE		= "2026 December 21";
+constexpr const char* NPPASTYLE_CONTR_RELEASE_STRING	= "1.1.2";
 
 #endif // _NPP_ASTYLE_VERSION_H
