@@ -1,7 +1,7 @@
-# Builds both solution configurations on every push / pull request.
+# Builds every platform configuration on every push / pull request.
 # Pushing a tag v* additionally drafts a GitHub Release carrying one zip per
-# bitness (Notepad++ silently ignores a plugin DLL whose bitness does not
-# match the editor, so the two builds must not share one zip).
+# platform (Notepad++ silently ignores a plugin DLL whose architecture does not
+# match the editor, so the builds must not share one zip).
 name: CI
 
 on:

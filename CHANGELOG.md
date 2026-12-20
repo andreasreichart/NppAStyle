@@ -8,6 +8,26 @@ Upstream project: https://github.com/ywx/NppAStyle (dormant since Dec 2023).
 Entries from 0.2.0 to 0.2.9 are the upstream history; entries from **1.0.0**
 on are contributed by this fork.
 
+## [1.1.1] - 2026-12-20 (fork release)
+
+### Added
+- **ARM64 build**: `UnicodeRelease|ARM64` configuration for both projects
+  (AStyleLib and the plugin DLL) plus the solution mapping; CI builds it as a
+  third matrix entry and the release drafts an `NppAStyle-<tag>-ARM64.zip`
+  next to the x64 and Win32 ones. The shared `pe-bitness` action now knows
+  `IMAGE_FILE_MACHINE_ARM64` (0xAA64) and verifies the ARM64 DLL in the build
+  and release jobs. The plugin binary is functionally identical - ARM64
+  Notepad++ installs simply get a matching DLL instead of a silently ignored
+  one. Contributed by Christian Grasser (PR #1).
+- `.github/dependabot.yml`: monthly version updates for the GitHub Actions
+  used by the CI workflow. Contributed by Christian Grasser (PR #1).
+
+### Changed
+- CI action versions: `actions/checkout`, `actions/upload-artifact` and
+  `actions/download-artifact` to v7, `softprops/action-gh-release` to v3
+  (Node 24 runtime; no behavior change for this workflow).
+- Release notes: install hint now also covers the ARM64 zip.
+
 ## [1.1.0] - 2026-12-13 (fork release)
 
 ### Added

@@ -5,6 +5,11 @@ Fork maintainer (2026 - present)
     Andreas Reichart <andreas.reichart@gmail.com>
     https://github.com/andreasreichart/NppAStyle
 
+Contributor (2026)
+    Christian Grasser <christian.grasser@live.de>
+    https://github.com/chcg
+    ARM64 build support and Dependabot configuration (PR #1)
+
 Original NppAStyle author
     YWX <wxFortranIndent@163.com>
     https://github.com/ywx/NppAStyle
