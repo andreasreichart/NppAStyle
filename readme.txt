@@ -39,7 +39,8 @@ To get the source code, please visit https://github.com/andreasreichart/NppAStyl
 Get a local copy of the repository with this command:
 git clone https://github.com/andreasreichart/NppAStyle.git NppAStyle-Code
 
-Download NppAStyle.zip (include NppAStyle.dll) from https://github.com/andreasreichart/NppAStyle/releases
+Download NppAStyle-<version>-x64.zip (or -Win32.zip / -ARM64.zip to match
+your Notepad++) from https://github.com/andreasreichart/NppAStyle/releases
 
 For information on Git，please see http://git-scm.com/ or https://github.com/git/git
 For information on Git for Windows，please see http://msysgit.github.io/

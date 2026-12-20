@@ -20,13 +20,16 @@ see [`NOTICE`](NOTICE), [`AUTHORS`](AUTHORS), [`licenses/`](licenses/).
 
 ## Installation
 
-1. Download `NppAStyle-<version>-x64.zip` (32-bit Notepad++: `-Win32.zip`)
-   from the [releases](https://github.com/andreasreichart/NppAStyle/releases).
+1. Download the zip matching your Notepad++ architecture from the
+   [releases](https://github.com/andreasreichart/NppAStyle/releases):
+   `NppAStyle-<version>-x64.zip` (64-bit), `-Win32.zip` (32-bit) or
+   `-ARM64.zip` (ARM64 Notepad++).
 2. Unzip, then copy `NppAStyle.dll` into `<Notepad++ install>\plugins\NppAStyle\`
    - or use **Settings => Import => Import plugin(s)...**
 3. Restart Notepad++; the **NppAStyle** submenu appears under *Plugins*.
 
-Bitness must match: 64-bit Notepad++ silently ignores 32-bit plugin DLLs.
+The plugin DLL must match your Notepad++ architecture - Notepad++ silently
+ignores a mismatched one (e.g. a 32-bit DLL in a 64-bit install).
 Build it yourself instead? `msbuild NppAStyle.sln /p:Configuration=UnicodeRelease
 /p:Platform=x64` (VS 2026, toolset `v145`) - output `build\x64\NppAStyle.dll`.
 
