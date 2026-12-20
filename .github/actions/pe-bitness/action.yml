@@ -1,5 +1,6 @@
 # Verifies a DLL's PE machine type: IMAGE_FILE_MACHINE_AMD64 (0x8664) for
-# x64, IMAGE_FILE_MACHINE_I386 (0x014C) for Win32. Both release zips carry
+# x64, IMAGE_FILE_MACHINE_AMD64 (0xAA64) for ARM64,
+# IMAGE_FILE_MACHINE_I386 (0x014C) for Win32. All release zips carry
 # their DLL under the same name (NppAStyle.dll - the plugin name comes from
 # the exported getName()), so the file name can never tell the bitness
 # apart; only the PE header can. Used by the build job (fresh build output,
@@ -13,7 +14,7 @@ inputs:
     description: Path to the DLL to check
     required: true
   arch:
-    description: Expected architecture (x64 or Win32)
+    description: Expected architecture (x64, ARM64 or Win32)
     required: true
 runs:
   using: composite
@@ -38,9 +39,9 @@ runs:
           # 4-byte "PE\0\0" signature (offset e_lfanew + 4)
           return [BitConverter]::ToUInt16($bytes, $off + 4)
         }
-        # IMAGE_FILE_MACHINE_I386 = 0x014C, IMAGE_FILE_MACHINE_AMD64 = 0x8664
+        # IMAGE_FILE_MACHINE_I386 = 0x014C, IMAGE_FILE_MACHINE_AMD64 = 0x8664, IMAGE_FILE_MACHINE_ARM64 = 0xAA64
         $machine = Get-PeMachine '${{ inputs.dll }}'
-        $want = if ('${{ inputs.arch }}' -eq 'x64') { 0x8664 } else { 0x014C }
+        $want = if ('${{ inputs.arch }}' -eq 'x64') { 0x8664 } elseif ('${{ inputs.arch }}' -eq 'ARM64') { 0xAA64 } else { 0x014C }
         Write-Host ('machine {0} build : 0x{1:X4} (want 0x{2:X4})' -f '${{ inputs.arch }}', $machine, $want)
         if ($machine -ne $want) {
           throw ('{0} is not a {1} build (machine 0x{2:X4})' -f '${{ inputs.dll }}', '${{ inputs.arch }}', $machine)
